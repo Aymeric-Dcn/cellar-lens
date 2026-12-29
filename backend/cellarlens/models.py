@@ -143,6 +143,9 @@ class Room(Base):
     height: Mapped[float]
     # Picture files by surface: floor, ceiling, terracotta
     surfaces: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    # A Gaussian splat of the real room, already in the coordinates above.
+    scan_file: Mapped[str | None] = mapped_column(String(64))
+    scanned_at: Mapped[datetime | None]
 
 
 class DishProfile(Base):

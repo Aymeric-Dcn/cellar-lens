@@ -1,5 +1,6 @@
 """Niches, bottles to identify, the room, and upgrading an older database."""
 
+import gzip
 import sqlite3
 
 import pytest
@@ -26,6 +27,18 @@ def test_import_from_a_drawing(client, real):
     assert {b["wine_id"] for b in real["bottles"]} == {None}
     assert client.get("/api/room/floor").headers["content-type"] == "image/jpeg"
     assert client.get("/api/room/ceiling").status_code == 404
+
+
+def test_scan_is_checked_and_replaced(client, real, tmp_path):
+    good = gzip.compress(b"NGSP" + bytes(12))
+    for bad in (b"NGSP", gzip.compress(b"nope"), good[:6]):
+        assert client.put("/api/room/scan", files={"file": ("a.spz", bad)}).status_code == 415
+    assert client.get("/api/room/scan").status_code == 404
+    for _ in range(2):
+        room = client.put("/api/room/scan", files={"file": ("a.spz", good)}).json()
+    assert room["scanned_at"] >= real["bottles"][-1]["added_at"]
+    assert client.get("/api/room/scan").content == good
+    assert len(list((tmp_path / "photos").glob("*.spz"))) == 1
 
 
 def test_niches_hold_no_bottle(client, real, add):
@@ -97,5 +110,16 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
         assert cellar["racks"][0]["material"] == "wood"
         (bottle,) = cellar["bottles"]
         assert (bottle["id"], bottle["tasting_note"], bottle["photo_ids"]) == (7, "hi", [3])
+    # From the version with rooms but no scans.
+    db = sqlite3.connect(tmp_path / "cellar.db")
+    db.executescript("""
+        ALTER TABLE rooms DROP COLUMN scan_file;
+        ALTER TABLE rooms DROP COLUMN scanned_at;
+        PRAGMA user_version = 1;
+    """)
+    db.close()
+    client = make_client()
+    room = client.put("/api/room", json={"width": 1, "depth": 2, "height": 2}).json()
+    assert room["scan"] is None
     slot = {"rack_id": 1, "row": 0, "col": 1}
     assert client.post("/api/bottles/unidentified", json={"slots": [slot]}).status_code == 409

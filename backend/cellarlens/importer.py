@@ -58,6 +58,9 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
             body = {"slots": places, "look": look, "flipped": flipped}
             send("POST", "/bottles/unidentified", json=body)
             added += len(places)
+    # Last, so that the bottles above count as already visible in the scan.
+    if scan := plan.get("room", {}).get("scan"):
+        send("PUT", "/room/scan", files={"file": (scan, (folder / scan).read_bytes())})
     return added
 
 

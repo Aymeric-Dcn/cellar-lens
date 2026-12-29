@@ -161,6 +161,9 @@ class RoomIn(BaseModel):
 class RoomOut(RoomIn):
     # Changes with the picture, so browsers can cache it for good.
     surfaces: dict[str, str]
+    scan: str | None
+    # Bottles added later are not in the scan, so the app draws them over it.
+    scanned_at: datetime | None
 
 
 class CellarOut(BaseModel):
