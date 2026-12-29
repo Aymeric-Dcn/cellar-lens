@@ -22,7 +22,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request(method: string, path: string, body?: unknown): Promise<Response> {
   const form = body instanceof FormData;
   let response: Response;
   try {
@@ -39,13 +39,23 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     const detail = answer?.detail;
     throw new ApiError(response.status, typeof detail === "string" ? detail : "");
   }
+  return response;
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await request(method, path, body);
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
 export const api = {
   session: () => call<Session>("GET", "/session"),
   signIn: (password: string) => call<void>("POST", "/session", { password }),
-  cellar: () => call<Cellar>("GET", "/cellar"),
+  /** Stale when the service worker answered in place of an unreachable server. */
+  cellar: async () => {
+    const response = await request("GET", "/cellar");
+    const cellar: Cellar = await response.json();
+    return { cellar, stale: response.headers.has("X-From-Cache") };
+  },
 
   createRack: (rack: RackIn) => call<Rack>("POST", "/racks", rack),
   updateRack: (id: number, rack: RackIn) => call<Rack>("PUT", `/racks/${id}`, rack),

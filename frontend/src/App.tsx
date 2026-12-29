@@ -34,13 +34,13 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const next = await api.cellar();
+      const { cellar: next, stale } = await api.cellar();
       const text = JSON.stringify(next);
       if (text !== latest.current) {
         latest.current = text;
         setCellar(next);
       }
-      setOffline(false);
+      setOffline(stale);
     } catch (e) {
       if ((e as ApiError).status === 401) setSession((s) => s && { ...s, signed_in: false });
       else setOffline(true);
@@ -154,10 +154,10 @@ export function App() {
           hasAi={session.ai}
           slot={panel.slot}
           onClose={() => setPanel(null)}
-          onAdded={async (id) => {
+          onAdded={async (next) => {
             await refresh();
             setPanel(null);
-            setSelection({ slot: null, bottleId: id });
+            setSelection(next);
           }}
         />
       )}

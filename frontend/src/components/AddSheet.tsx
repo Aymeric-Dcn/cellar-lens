@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { errorText, useI18n } from "../i18n";
 import type { Cellar, LabelDraft, Slot, WineIn } from "../types";
+import type { Selection } from "./CellarView";
 import { PhotoButton } from "./PhotoButton";
 import { sameSlot, SlotPicker } from "./SlotPicker";
 import { Message, NumberField, Sheet } from "./ui";
@@ -15,7 +16,7 @@ export function AddSheet({
   hasAi: boolean;
   slot: Slot | null;
   onClose: () => void;
-  onAdded: (bottleId: number) => Promise<void>;
+  onAdded: (selection: Selection) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [photos, setPhotos] = useState<Blob[]>([]);
@@ -59,7 +60,7 @@ export function AddSheet({
       // The bottle is safely in. A photo that fails can be retaken later.
       if (photos[0] && !known?.photo_ids.length)
         await api.addPhoto({ wine_id: id }, photos[0]).catch(() => undefined);
-      await onAdded(bottles[0].id);
+      await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null });
     } catch (e) {
       if (created !== null) await api.deleteWine(created).catch(() => undefined);
       setError(errorText(t, e));

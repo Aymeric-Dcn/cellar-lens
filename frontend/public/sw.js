@@ -26,8 +26,11 @@ async function networkFirst(request) {
     return response;
   } catch (error) {
     const cached = await cache.match(request);
-    if (cached) return cached;
-    throw error;
+    if (!cached) throw error;
+    // Tell the app, so it can say that it is showing old data.
+    const headers = new Headers(cached.headers);
+    headers.set("X-From-Cache", "1");
+    return new Response(cached.body, { status: cached.status, headers });
   }
 }
 

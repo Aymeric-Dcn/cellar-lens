@@ -94,6 +94,8 @@ export class CellarScene {
     this.controls.addEventListener("start", () => (this.flight = 0));
 
     this.listenForTaps();
+    // The first framing needs the real screen shape, before the observer fires.
+    this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
   }
