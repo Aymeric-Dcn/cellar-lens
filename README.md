@@ -25,6 +25,8 @@ the right bottles light up.
   the app adds up the cellar and lists the finest and oldest bottles.
 - **No duplicates.** Look-alike entries are shown side by side, compared from their photos, and
   merged with one tap. Labels can be read again to check every entry.
+- **Walk to the right bottle.** Ask "What are you eating?" over the 3D cellar: the best bottles light up,
+  each tied to its name by a line, and the arrows fly the camera from one to the next.
 - **Keep the empties.** A bottle kept as a souvenir stays in its place in 3D without being counted.
 - **Anywhere.** Shared between phones, installable, and readable offline inside the cellar.
 
