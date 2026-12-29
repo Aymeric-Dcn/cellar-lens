@@ -6,12 +6,13 @@ import { LabelCrop } from "./LabelCrop";
 import { PhotoButton } from "./PhotoButton";
 import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
 import { Choices, Field, LifeLine, Message, NumberField, Sheet, StatusTag, wineSubtitle, wineTitle } from "./ui";
+import { Around } from "./Around";
 import { WineForm } from "./WineForm";
 
 type Mode = "view" | "crop" | "open" | "move" | "edit" | "more";
 
 export function BottleSheet({
-  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, filling, left, onNext,
+  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, filling, left, onNext, onLocate, onMap, onDish, onOther,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -25,6 +26,12 @@ export function BottleSheet({
   /** Right after identifying: how many are left, and where to go next. */
   left?: number;
   onNext?: () => void;
+  /** Goes to this bottle in the 3D cellar. Missing when we are there already. */
+  onLocate?: () => void;
+  onMap: () => void;
+  /** Which other bottles suit this dish? */
+  onDish: (dish: string) => void;
+  onOther: (bottleId: number) => void;
 }) {
   const { t, lang } = useI18n();
   const [mode, setMode] = useState<Mode>("view");
@@ -51,6 +58,7 @@ export function BottleSheet({
     view: () => (
       <>
         {onNext && <button className="primary" onClick={onNext}>{t.nextToIdentify(left ?? 0)}</button>}
+        {onLocate && rack && !bottle.opened_at && <button className="primary" onClick={onLocate}>{t.locate}</button>}
         <div className="facts">
           <StatusTag status={wine.status} />
           <span>{t[wine.colour]}</span>
@@ -98,7 +106,7 @@ export function BottleSheet({
           </>
         ) : (
           <>
-            {!bottle.empty && <button className="primary" onClick={() => setMode("open")}>{t.open}</button>}
+            {!bottle.empty && <button className={onLocate ? "" : "primary"} onClick={() => setMode("open")}>{t.open}</button>}
             <div className="actions">
               {cellar.racks.length > 0 && <button onClick={() => setMode("move")}>{rack ? t.move : t.place}</button>}
               <button onClick={() => setMode("more")}>{t.addMore}</button>
@@ -116,6 +124,7 @@ export function BottleSheet({
             {bottle.empty && <p className="hint">{t.thrownHint}</p>}
           </>
         )}
+        <Around cellar={cellar} wine={wine} onMap={onMap} onDish={onDish} onOther={onOther} />
       </>
     ),
     crop: () => (

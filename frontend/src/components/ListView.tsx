@@ -1,30 +1,41 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { euros, type Lang, useI18n } from "../i18n";
 import { isUnknown } from "../lib/groups";
 import { drunkOnce } from "../lib/drunk";
 import { lookAlikes } from "../lib/duplicates";
-import type { Bottle, Cellar } from "../types";
+import type { Bottle, Cellar, Wine } from "../types";
+import { MapView } from "./MapView";
 import { StatsView } from "./StatsView";
 import { VerifyView } from "./VerifyView";
 import { Choices, LifeLine, StatusTag, wineSubtitle, wineTitle } from "./ui";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-type Shown = "inside" | "drunk" | "empty" | "stats" | "verify";
+export type Shown = "inside" | "drunk" | "empty" | "stats" | "map" | "verify";
 
 export function ListView({
-  cellar, hasAi, canValue, onOpen, onChanged, onLang,
+  cellar, hasAi, canValue, shown, onShown, focus, onFocus, onOpen, onChanged, onLang,
 }: {
   cellar: Cellar;
   hasAi: boolean;
   canValue: boolean;
+  shown: Shown;
+  onShown: (shown: Shown) => void;
+  /** The wine the map turns around. */
+  focus: Wine | null;
+  onFocus: (wine: Wine | null) => void;
   onOpen: (bottleId: number) => void;
   onChanged: () => Promise<void>;
   onLang: (lang: Lang) => void;
 }) {
   const { t, lang } = useI18n();
   const [search, setSearch] = useState("");
-  const [shown, setShown] = useState<Shown>("inside");
+  const [grape, setGrape] = useState<string | null>(null);
+  // Each page starts at its top, wherever the previous one was left.
+  const page = useRef<HTMLElement>(null);
+  useEffect(() => {
+    page.current?.scrollTo(0, 0);
+  }, [shown]);
   const pairs = useMemo(() => lookAlikes(cellar.wines), [cellar.wines]);
   const drunk = shown === "drunk";
   const listed = drunk ? drunkOnce(cellar.bottles) : cellar.bottles.filter((b) => !b.opened_at && shown === (b.empty ? "empty" : "inside"));
@@ -43,20 +54,26 @@ export function ListView({
 
   const unknown = cellar.bottles.filter(isUnknown).length;
   return (
-    <main className="page">
+    <main className="page" ref={page}>
       <h1>{t.bottles}</h1>
       <Choices
         label={t.bottles}
         options={[
-          { value: "inside", label: t.inCellar }, { value: "stats", label: t.numbers },
+          { value: "inside", label: t.inCellar }, { value: "map", label: t.map }, { value: "stats", label: t.numbers },
           { value: "verify", label: pairs.length ? `${t.verify} (${pairs.length})` : t.verify },
           { value: "drunk", label: t.drunk }, { value: "empty", label: t.empties },
         ]}
         value={shown}
-        onChange={setShown}
+        onChange={onShown}
       />
       {shown === "stats" ? (
-        <StatsView cellar={cellar} canValue={canValue} onOpen={onOpen} onChanged={onChanged} />
+        <StatsView cellar={cellar} canValue={canValue} onOpen={onOpen} onChanged={onChanged} onGrape={(name) => {
+          setGrape(name);
+          onFocus(null);
+          onShown("map");
+        }} />
+      ) : shown === "map" ? (
+        <MapView cellar={cellar} focus={focus} onFocus={onFocus} grape={focus ? null : grape} onGrape={setGrape} onOpen={onOpen} />
       ) : shown === "verify" ? (
         <VerifyView cellar={cellar} pairs={pairs} hasAi={hasAi} onChanged={onChanged} />
       ) : (

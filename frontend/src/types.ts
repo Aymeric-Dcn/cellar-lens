@@ -126,6 +126,12 @@ export interface RecommendIn {
   max_price: number | null;
   occasion: "everyday" | "special";
 }
+/** Something to cook for a wine. */
+export interface Dish {
+  en: string;
+  fr: string;
+  classic: boolean;
+}
 export interface Suggestion {
   wine_id: number;
   bottle_ids: number[];

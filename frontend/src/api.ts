@@ -12,6 +12,7 @@ import type {
   Slot,
   Wine,
   WineIn,
+  Dish,
 } from "./types";
 
 export class ApiError extends Error {
@@ -76,6 +77,7 @@ export const api = {
   tellApart: (id: number, other_id: number) => call<Wine>("POST", `/wines/${id}/different`, { other_id }),
   compareWines: (id: number, other_id: number) =>
     call<{ same: boolean; reason: string }>("POST", `/wines/${id}/compare`, { other_id }),
+  dishesFor: (id: number) => call<Dish[]>("GET", `/wines/${id}/dishes`),
   rereadWine: (id: number) => call<LabelDraft>("POST", `/wines/${id}/reread`),
 
   addBottles: (wine_id: number, slots: Slot[], unplaced: number) =>

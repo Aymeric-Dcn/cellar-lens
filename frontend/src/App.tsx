@@ -5,7 +5,7 @@ import { BottleSheet, UnknownBottleSheet } from "./components/BottleSheet";
 import { CameraView } from "./components/CameraView";
 import { CellarView, type Selection } from "./components/CellarView";
 import { ChooseView } from "./components/ChooseView";
-import { ListView } from "./components/ListView";
+import { ListView, type Shown } from "./components/ListView";
 import { MarkerPrint } from "./components/MarkerPrint";
 import { RackSheet } from "./components/RackSheet";
 import { Message, Sheet } from "./components/ui";
@@ -32,6 +32,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [offline, setOffline] = useState(false);
   const [tab, setTab] = useState<Tab>("cellar");
   const [selection, setSelection] = useState<Selection | null>(null);
+  /** The page of the Bottles tab, and the wine its map turns around. */
+  const [listed, setListed] = useState<{ shown: Shown; wine: number | null }>({ shown: "inside", wine: null });
   const [panel, setPanel] = useState<Panel>(null);
   const [query, setQuery] = useState<RecommendIn>(NOTHING_ASKED);
   /** Which handful of suggestions is on screen. */
@@ -289,6 +291,10 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           cellar={cellar}
           hasAi={session.ai}
           canValue={session.can_value}
+          shown={listed.shown}
+          onShown={(shown) => setListed({ shown, wine: null })}
+          focus={cellar.wines.find((w) => w.id === listed.wine) ?? null}
+          onFocus={(w) => setListed({ ...listed, wine: w?.id ?? null })}
           onOpen={(id) => setSelection(slotOf(id))}
           onChanged={refresh}
           onLang={onLang}
@@ -314,6 +320,20 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           filling={filling.includes(wine.id)}
           left={cellar.bottles.filter(isUnknown).length}
           onNext={next ? () => setSelection(slotOf(next.id)) : undefined}
+          onLocate={tab === "cellar" ? undefined : () => {
+            light(null);
+            setTab("cellar");
+          }}
+          onMap={() => {
+            setListed({ shown: "map", wine: wine.id });
+            go("bottles");
+          }}
+          onDish={(dish) => {
+            setQuery({ ...NOTHING_ASKED, dish });
+            light("chosen");
+            go("cellar");
+          }}
+          onOther={(id) => setSelection(slotOf(id))}
         />
       )}
       {!panel && bottle && !wine && (
