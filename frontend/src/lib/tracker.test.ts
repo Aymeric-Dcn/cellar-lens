@@ -6,13 +6,13 @@ import { rack } from "./fixtures";
 import { DICTIONARY, findRacks, Tracker } from "./tracker";
 
 /** Draws the rack's markers through a perspective, as a camera would see them. */
-function photograph(toFrame: Matrix3, corners = [0, 1, 2, 3], width = 800, height = 600) {
+function photograph(toFrame: Matrix3, corners = [0, 1, 2, 3], width = 800, height = 600, drawn = rack) {
   const data = new Uint8ClampedArray(width * height * 4);
   const toRack = invert(toFrame)!;
   const { codeList } = new AR.Dictionary(DICTIONARY);
   const squares = corners.map((corner) => ({
     code: codeList[markerId(rack.id, corner)],
-    origin: markerCorners(rack, corner)[0],
+    origin: markerCorners(drawn, corner)[0],
   }));
   const cell = rack.marker_mm / 8;
 
@@ -72,6 +72,13 @@ describe("findRacks", () => {
     const [found] = findRacks(detector, photograph(views[0][1], [0, 2]), [rack]);
     expect(found.markers).toBe(2);
     expect(worstError(found.toFrame, views[0][1])).toBeLessThan(8);
+  });
+
+  it("works with marker cards inside the slots", () => {
+    const cards = { ...rack, marker_slots: [[0, 0], [0, 3], [2, 3], [2, 1]] as [number, number][] };
+    const [found] = findRacks(detector, photograph(views[1][1], [0, 1, 2, 3], 800, 600, cards), [cards]);
+    expect(found.markers).toBeGreaterThanOrEqual(3);
+    expect(worstError(found.toFrame, views[1][1])).toBeLessThan(6);
   });
 
   it("ignores markers of racks it does not know", () => {

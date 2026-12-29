@@ -14,6 +14,11 @@ export interface RackIn {
   y: number;
   z: number;
   rotation: number;
+  material: "wood" | "terracotta";
+  /** [row, col] places without a slot, such as niches. */
+  missing: [number, number][];
+  /** Empty slots covered by the camera markers, clockwise from the top left. */
+  marker_slots: [number, number][] | null;
 }
 export interface Rack extends RackIn {
   id: number;
@@ -56,7 +61,8 @@ export interface Slot {
 }
 export interface Bottle {
   id: number;
-  wine_id: number;
+  /** Null until someone reads the label. */
+  wine_id: number | null;
   rack_id: number | null;
   row: number | null;
   col: number | null;
@@ -64,7 +70,17 @@ export interface Bottle {
   opened_at: string | null;
   rating: number | null;
   tasting_note: string;
+  look: { capsule?: string | null; glass?: string | null };
+  flipped: boolean;
   photo_ids: number[];
+}
+
+export interface Room {
+  width: number;
+  depth: number;
+  height: number;
+  /** Version of the picture on each surface that has one. */
+  surfaces: Partial<Record<"floor" | "ceiling" | "terracotta", string>>;
 }
 
 export interface Cellar {
@@ -72,6 +88,7 @@ export interface Cellar {
   racks: Rack[];
   wines: Wine[];
   bottles: Bottle[];
+  room: Room | null;
 }
 
 export interface LabelDraft {

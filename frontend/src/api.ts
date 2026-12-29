@@ -73,6 +73,8 @@ export const api = {
     call<Bottle>("POST", `/bottles/${id}/open`, { rating, tasting_note }),
   restoreBottle: (id: number) => call<Bottle>("POST", `/bottles/${id}/restore`),
 
+  deleteBottle: (id: number) => call<void>("DELETE", `/bottles/${id}`),
+
   readLabel: (photos: Blob[]) => {
     const form = new FormData();
     for (const photo of photos) form.append("files", photo, "label.jpg");
@@ -85,6 +87,7 @@ export const api = {
     return call<{ id: number }>("POST", "/photos", form);
   },
   deletePhoto: (id: number) => call<void>("DELETE", `/photos/${id}`),
+  surfaceUrl: (name: string, version: string) => `/api/room/${name}?v=${version}`,
   photoUrl: (id: number) => `/api/photos/${id}`,
 
   recommend: (query: RecommendIn) => call<Recommendation>("POST", "/recommend", query),
