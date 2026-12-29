@@ -122,6 +122,10 @@ docker compose cp my-cellar app:/tmp/my-cellar
 docker compose exec app python -m cellarlens.importer /tmp/my-cellar/cellar.json
 ```
 
+Give racks a `"place"` to put them in another cellar, such as a wine fridge (material `cabinet`):
+the app shows one cellar at a time, and searches all of them. A legend entry can also name its
+wine, `"wine": { "name": "Pauillac", "colour": "red", "vintage": 2009 }`, if you already know it.
+
 Racks can also be a `shelf`, for standing bottles, or a `pile`. To add racks later without touching
 the bottles already there, import another file with `--add`: only racks with a new name are created.
 
