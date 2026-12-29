@@ -1,0 +1,212 @@
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError } from "./api";
+import { AddSheet } from "./components/AddSheet";
+import { BottleSheet } from "./components/BottleSheet";
+import { CameraView } from "./components/CameraView";
+import { CellarView, type Selection } from "./components/CellarView";
+import { ChooseView } from "./components/ChooseView";
+import { ListView } from "./components/ListView";
+import { MarkerPrint } from "./components/MarkerPrint";
+import { RackSheet } from "./components/RackSheet";
+import { Message, Sheet } from "./components/ui";
+import { errorText, useI18n } from "./i18n";
+import type { Cellar, Rack, Session, Slot } from "./types";
+
+const TABS = ["cellar", "choose", "camera", "bottles"] as const;
+type Tab = (typeof TABS)[number];
+type Panel = { kind: "add"; slot: Slot | null } | { kind: "rack"; rack: Rack | null } | null;
+
+const REFRESH_MS = 15_000;
+
+export function App() {
+  const { t } = useI18n();
+  const [session, setSession] = useState<Session | null>(null);
+  const [cellar, setCellar] = useState<Cellar | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [tab, setTab] = useState<Tab>("cellar");
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [panel, setPanel] = useState<Panel>(null);
+  const [chosen, setChosen] = useState<number[]>([]);
+  const [lit, setLit] = useState<"chosen" | "soon" | null>(null);
+  const [printing, setPrinting] = useState<Rack | null>(null);
+  const [inset, setInset] = useState(0);
+  const latest = useRef("");
+
+  const refresh = useCallback(async () => {
+    try {
+      const next = await api.cellar();
+      const text = JSON.stringify(next);
+      if (text !== latest.current) {
+        latest.current = text;
+        setCellar(next);
+      }
+      setOffline(false);
+    } catch (e) {
+      if ((e as ApiError).status === 401) setSession((s) => s && { ...s, signed_in: false });
+      else setOffline(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    api.session().then(setSession, () => setOffline(true));
+  }, []);
+
+  // Someone else may be adding bottles from another phone.
+  const signedIn = session?.signed_in;
+  useEffect(() => {
+    if (!signedIn) return;
+    const check = () => document.visibilityState === "visible" && refresh();
+    check();
+    const timer = setInterval(check, REFRESH_MS);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+    };
+  }, [signedIn, refresh]);
+
+  const highlight = useMemo(() => {
+    if (!lit || !cellar) return null;
+    if (lit === "chosen") return new Set(chosen);
+    const soon = new Set(cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id));
+    return new Set(cellar.bottles.filter((b) => soon.has(b.wine_id)).map((b) => b.id));
+  }, [lit, chosen, cellar]);
+
+  if (session && !session.signed_in)
+    return <SignIn onDone={() => api.session().then(setSession, () => setOffline(true))} />;
+  if (!session || !cellar)
+    return <p className="splash" role="status">{offline ? t.errOffline : t.loading}</p>;
+  if (printing) return <MarkerPrint rack={printing} onClose={() => setPrinting(null)} />;
+
+  const bottle = cellar.bottles.find((b) => b.id === selection?.bottleId);
+  const wine = bottle && cellar.wines.find((w) => w.id === bottle.wine_id);
+  const go = (next: Tab) => {
+    setTab(next);
+    setSelection(null);
+    setPanel(null);
+  };
+  const slotOf = (id: number): Selection => {
+    const b = cellar.bottles.find((x) => x.id === id);
+    const placed = b && b.rack_id !== null && !b.opened_at;
+    return { bottleId: id, slot: placed ? { rack_id: b.rack_id!, row: b.row!, col: b.col! } : null };
+  };
+  const emptyRack = selection?.slot && !bottle && cellar.racks.find((r) => r.id === selection.slot!.rack_id);
+
+  return (
+    <div className="app">
+      {offline && <p className="offline" role="status">{t.offline}</p>}
+      <div className="stage" hidden={tab !== "cellar"}>
+        <CellarView
+          cellar={cellar}
+          selection={tab === "cellar" ? selection : null}
+          highlight={highlight}
+          inset={inset}
+          onSelect={setSelection}
+          onHighlightSoon={() => setLit("soon")}
+          onClearHighlight={() => setLit(null)}
+          onEditRack={(rack) => setPanel({ kind: "rack", rack })}
+          onAddRack={() => setPanel({ kind: "rack", rack: null })}
+        />
+      </div>
+      {tab === "choose" && (
+        <ChooseView
+          cellar={cellar}
+          keepAbove={session.keep_above}
+          onOpen={(id) => setSelection(slotOf(id))}
+          onShow={(ids, where) => {
+            setChosen(ids);
+            setLit("chosen");
+            go(where);
+          }}
+        />
+      )}
+      {tab === "camera" && <CameraView cellar={cellar} chosen={chosen} onSelect={setSelection} />}
+      {tab === "bottles" && <ListView cellar={cellar} onOpen={(id) => setSelection(slotOf(id))} />}
+
+      <nav aria-label="CellarLens">
+        {TABS.slice(0, 2).map((name) => <TabButton key={name} name={name} current={tab} go={go} />)}
+        <button className="add" aria-label={t.add} onClick={() => setPanel({ kind: "add", slot: null })}>+</button>
+        {TABS.slice(2).map((name) => <TabButton key={name} name={name} current={tab} go={go} />)}
+      </nav>
+
+      {!panel && bottle && wine && (
+        <BottleSheet
+          key={bottle.id}
+          cellar={cellar}
+          bottle={bottle}
+          wine={wine}
+          onClose={() => setSelection(null)}
+          onChanged={refresh}
+          onHeight={setInset}
+        />
+      )}
+      {!panel && emptyRack && (
+        <Sheet title={t.emptySlot} onClose={() => setSelection(null)} onHeight={setInset}>
+          <p className="where">{t.slotName(emptyRack.name, selection.slot!.row + 1, selection.slot!.col + 1)}</p>
+          <button className="primary" onClick={() => setPanel({ kind: "add", slot: selection.slot })}>{t.addHere}</button>
+        </Sheet>
+      )}
+      {panel?.kind === "add" && (
+        <AddSheet
+          cellar={cellar}
+          hasAi={session.ai}
+          slot={panel.slot}
+          onClose={() => setPanel(null)}
+          onAdded={async (id) => {
+            await refresh();
+            setPanel(null);
+            setSelection({ slot: null, bottleId: id });
+          }}
+        />
+      )}
+      {panel?.kind === "rack" && (
+        <RackSheet
+          cellar={cellar}
+          rack={panel.rack}
+          onClose={() => setPanel(null)}
+          onChanged={refresh}
+          onPrint={setPrinting}
+        />
+      )}
+    </div>
+  );
+}
+
+function TabButton({ name, current, go }: { name: Tab; current: Tab; go: (tab: Tab) => void }) {
+  const { t } = useI18n();
+  return (
+    <button aria-current={name === current ? "page" : undefined} onClick={() => go(name)}>
+      {t[name]}
+    </button>
+  );
+}
+
+function SignIn({ onDone }: { onDone: () => void }) {
+  const { t } = useI18n();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await api.signIn(password);
+      onDone();
+    } catch (e) {
+      setError((e as ApiError).status === 401 ? t.wrongPassword : errorText(t, e));
+    }
+  }
+  return (
+    <main className="signin">
+      <form onSubmit={submit}>
+        <h1>CellarLens</h1>
+        <label className="field">
+          <span>{t.password}</span>
+          <input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {error && <Message>{error}</Message>}
+        <button className="primary">{t.signIn}</button>
+      </form>
+    </main>
+  );
+}
