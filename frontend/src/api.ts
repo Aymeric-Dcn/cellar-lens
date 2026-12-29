@@ -3,6 +3,7 @@ import type {
   Cellar,
   Completion,
   Discovery,
+  Tasting,
   LabelDraft,
   Quad,
   Rack,
@@ -79,6 +80,8 @@ export const api = {
   compareWines: (id: number, other_id: number) =>
     call<{ same: boolean; reason: string }>("POST", `/wines/${id}/compare`, { other_id }),
   dishesFor: (id: number) => call<Dish[]>("GET", `/wines/${id}/dishes`),
+  tasting: (id: number, lang: string) => call<Tasting | null>("GET", `/wines/${id}/tasting?lang=${lang}`),
+  writeTasting: (id: number, lang: string) => call<Tasting>("POST", `/wines/${id}/tasting?lang=${lang}`),
   discovery: (id: number) => call<Discovery | null>("GET", `/wines/${id}/discover`),
   discover: (id: number) => call<Discovery>("POST", `/wines/${id}/discover`),
   rereadWine: (id: number) => call<LabelDraft>("POST", `/wines/${id}/reread`),

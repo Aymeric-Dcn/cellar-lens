@@ -32,6 +32,8 @@ the right bottles light up.
   From a bottle, see what else shares its area, its appellation, its grapes or its producer.
 - **Statistics on anything.** Sort by any of fourteen criteria, cross it with another, count bottles, wines or money, and
   filter as much as you like.
+- **The sommelier's word.** Look, nose and palate of each wine when young, mature and old, what time does to it, and
+  how to serve it.
 - **What to eat with it.** Each bottle lists dishes that suit it, and the wines closest to it.
 - **The cellar in numbers.** When to drink, grapes, prices, vintages, producers and a few oddities.
 - **Keep the empties.** A bottle kept as a souvenir stays in its place in 3D without being counted.

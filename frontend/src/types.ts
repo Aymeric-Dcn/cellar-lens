@@ -132,6 +132,15 @@ export interface Dish {
   fr: string;
   classic: boolean;
 }
+export type Age = "young" | "mature" | "old";
+/** The sommelier's word, for such a wine rather than for this very bottle. */
+export interface Tasting extends Record<Age, { look: string; nose: string; palate: string }> {
+  summary: string;
+  ageing: string;
+  serve_low: number;
+  serve_high: number;
+  service: string;
+}
 /** A wine that is not in the cellar, found on the web. */
 export interface Find {
   kind: "close" | "cheaper" | "finer" | "surprise";

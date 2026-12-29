@@ -6,13 +6,14 @@ import { LabelCrop } from "./LabelCrop";
 import { PhotoButton } from "./PhotoButton";
 import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
 import { Choices, Field, LifeLine, Message, NumberField, Sheet, StatusTag, wineSubtitle, wineTitle } from "./ui";
+import { TastingNote } from "./TastingNote";
 import { Around } from "./Around";
 import { WineForm } from "./WineForm";
 
 type Mode = "view" | "crop" | "open" | "move" | "edit" | "more";
 
 export function BottleSheet({
-  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, filling, left, onNext, onLocate, onMap, onDish, onOther,
+  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, hasAi, filling, left, onNext, onLocate, onMap, onDish, onOther,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -21,6 +22,7 @@ export function BottleSheet({
   onChanged: () => Promise<void>;
   onHeight?: (pixels: number) => void;
   canValue: boolean;
+  hasAi: boolean;
   /** Its price and grapes are being looked up. */
   filling?: boolean;
   /** Right after identifying: how many are left, and where to go next. */
@@ -124,6 +126,7 @@ export function BottleSheet({
             {bottle.empty && <p className="hint">{t.thrownHint}</p>}
           </>
         )}
+        <TastingNote wine={wine} year={cellar.year} hasAi={hasAi} />
         <Around cellar={cellar} wine={wine} canSearch={canValue} onMap={onMap} onDish={onDish} onOther={onOther} />
       </>
     ),

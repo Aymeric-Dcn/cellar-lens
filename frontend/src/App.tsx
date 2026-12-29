@@ -317,6 +317,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onChanged={refresh}
           onHeight={setInset}
           canValue={session.can_value}
+          hasAi={session.ai}
           filling={filling.includes(wine.id)}
           left={cellar.bottles.filter(isUnknown).length}
           onNext={next ? () => setSelection(slotOf(next.id)) : undefined}
