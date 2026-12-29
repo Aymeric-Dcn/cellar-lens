@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from cellarlens.ai.base import AIError, DishStyles, LabelReading, Value
+from cellarlens.ai.base import AIError, Comparison, DishStyles, LabelReading, Value
 from cellarlens.config import Settings
 from cellarlens.main import create_app
 from fastapi.testclient import TestClient
@@ -28,6 +28,7 @@ class FakeAI:
             ageing_min_years=5,
             ageing_max_years=20,
             confidence="high",
+            corners=[100, 200, 900, 200, 900, 800, 100, 800],
         )
         self.broken = False
         self.found = Value(80, 120, [{"url": "https://example.com", "title": "Shop"}])
@@ -37,6 +38,17 @@ class FakeAI:
         if self.broken:
             raise AIError("down")
         return self.label
+
+    def compare(self, photos, first, second):
+        self.compared = (len(photos), first, second)
+        if self.broken:
+            raise AIError("down")
+        return Comparison(same=True, reason="Même étiquette")
+
+    def find_label(self, photo):
+        if self.broken:
+            raise AIError("down")
+        return self.label.quad
 
     def value(self, wine):
         self.asked = wine

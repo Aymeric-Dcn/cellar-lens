@@ -135,7 +135,10 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
         ALTER TABLE rooms DROP COLUMN scanned_at;
         ALTER TABLE rooms DROP COLUMN decor;
         ALTER TABLE racks DROP COLUMN place;
+        ALTER TABLE photos DROP COLUMN quad;
+        ALTER TABLE photos DROP COLUMN label_file;
         ALTER TABLE bottles DROP COLUMN empty;
+        ALTER TABLE wines DROP COLUMN not_same;
         ALTER TABLE wines DROP COLUMN value_low;
         ALTER TABLE wines DROP COLUMN value_high;
         ALTER TABLE wines DROP COLUMN value_at;

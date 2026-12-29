@@ -25,6 +25,7 @@ LABEL = {
     "ageing_min_years": 5,
     "ageing_max_years": 20,
     "confidence": "high",
+    "corners": [100, 200, 900, 200, 900, 800, 100, 800],
 }
 
 

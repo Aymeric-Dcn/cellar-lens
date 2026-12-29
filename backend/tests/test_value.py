@@ -3,6 +3,7 @@
 import json
 
 import httpx2
+from cellarlens.ai.base import Value
 from cellarlens.importer import load
 from test_ai import claude
 
@@ -41,6 +42,15 @@ def test_value_is_kept_until_the_wine_changes(client, ai, add):
     assert client.put(url, json={**body, "vintage": 2019}).json()["worth"] == 25
 
 
+def test_blanks_are_filled_even_without_a_price(client, ai, add):
+    wine, _ = add("Pauillac", region="Médoc")
+    ai.found = Value(None, None, [], ["Merlot"], "Bordeaux", "France")
+    assert client.post(f"/api/wines/{wine['id']}/value").status_code == 404
+    (kept,) = client.get("/api/cellar").json()["wines"]
+    assert (kept["grapes"], kept["region"], kept["country"]) == (["Merlot"], "Médoc", "France")
+    assert kept["value_low"] is None
+
+
 def test_a_bargain_that_became_precious_is_held_back(client, add, rack):
     wine, _ = add("Pauillac", vintage=2010, price=15, slots=[(0, 0)], rack_id=rack["id"])
     client.post(f"/api/wines/{wine['id']}/value")
@@ -73,10 +83,12 @@ def test_claude_searches_resumes_and_cites():
             "cited_text": "90",
         }
 
+    reading = {"found": True, "low": 85, "high": 95}
+    reading |= {"grapes": ["Mourvèdre"], "region": "Provence", "country": "France"}
     answers = [
         ("pause_turn", [text("Looking. ")]),
         ("end_turn", [text("90 euros", [page("https://shop.fr/a"), page("http://plain.fr")])]),
-        ("end_turn", [text(json.dumps({"found": True, "low": 85, "high": 95}))]),
+        ("end_turn", [text(json.dumps(reading))]),
     ]
 
     def handler(request):
@@ -87,7 +99,7 @@ def test_claude_searches_resumes_and_cites():
         return httpx2.Response(200, json=body | {"usage": {"input_tokens": 1, "output_tokens": 1}})
 
     value = claude(handler).value("Bandol, 2018")
-    assert (value.low, value.high) == (85, 95)
+    assert (value.low, value.high, value.grapes) == (85, 95, ["Mourvèdre"])
     assert value.sources == [{"url": "https://shop.fr/a", "title": "Shop"}]
     assert calls[0]["tools"][0]["max_uses"] == 3
     assert calls[1]["messages"][-1]["role"] == "assistant"

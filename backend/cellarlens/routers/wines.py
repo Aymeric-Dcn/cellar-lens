@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..models import Wine, now
-from ..schemas import WineIn, WineOut
+from ..schemas import OtherWine, WineIn, WineOut
 from ..sommelier.window import DEFAULT_STYLE, Style, Window, estimate, find_appellation
 from ..views import wine_out
 
@@ -67,12 +67,51 @@ def update_wine(wine_id: int, body: WineIn, session: Session = Depends(get_sessi
     return wine_out(wine)
 
 
+def _pair(session: Session, wine_id: int, body: OtherWine) -> tuple[Wine, Wine]:
+    if wine_id == body.other_id:
+        raise HTTPException(422, "This is the same entry")
+    return get_wine(session, wine_id), get_wine(session, body.other_id)
+
+
+@router.post("/{wine_id}/merge", response_model=WineOut)
+def merge_wines(wine_id: int, body: OtherWine, session: Session = Depends(get_session)):
+    """The same wine entered twice: this entry takes over the other's bottles and photos."""
+    wine, other = _pair(session, wine_id, body)
+    for key in ("producer", "appellation", "region", "country", "vintage", "grapes", "price"):
+        if not getattr(wine, key):
+            setattr(wine, key, getattr(other, key))
+    if other.notes and other.notes not in wine.notes:
+        wine.notes = f"{wine.notes}\n{other.notes}".strip()[:4000]
+    if wine.value_low is None:
+        wine.value_low, wine.value_high = other.value_low, other.value_high
+        wine.value_at, wine.value_sources = other.value_at, other.value_sources
+    # Before ours, so that the label shown stays the one of this entry.
+    wine.photos = [*other.photos, *wine.photos]
+    wine.bottles = [*wine.bottles, *other.bottles]
+    session.flush()
+    session.refresh(other)
+    session.delete(other)
+    session.commit()
+    session.refresh(wine)
+    return wine_out(wine)
+
+
+@router.post("/{wine_id}/different", response_model=WineOut)
+def tell_apart(wine_id: int, body: OtherWine, session: Session = Depends(get_session)):
+    """Two entries that look alike but are not the same wine."""
+    wine, other = _pair(session, wine_id, body)
+    wine.not_same = sorted({*wine.not_same, other.id})
+    other.not_same = sorted({*other.not_same, wine.id})
+    session.commit()
+    return wine_out(wine)
+
+
 @router.delete("/{wine_id}", status_code=204)
 def delete_wine(wine_id: int, request: Request, session: Session = Depends(get_session)):
     """Remove a wine entered by mistake, with its bottles and photos."""
     wine = get_wine(session, wine_id)
     photos = [*wine.photos, *(p for b in wine.bottles for p in b.photos)]
-    files = [request.app.state.photo_dir / photo.filename for photo in photos]
+    files = [request.app.state.photo_dir / name for photo in photos for name in photo.files]
     session.delete(wine)
     session.commit()
     for file in files:

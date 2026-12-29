@@ -8,9 +8,11 @@ from ..ai.base import AIError, AIProvider
 from ..config import Settings
 from ..db import get_session
 from ..models import DishProfile, Wine, now
-from ..photos import to_jpeg
+from ..photos import to_jpeg, usable
 from ..schemas import (
+    ComparisonOut,
     LabelOut,
+    OtherWine,
     RecommendIn,
     RecommendOut,
     SuggestionOut,
@@ -37,6 +39,55 @@ def read_label(files: list[UploadFile], request: Request):
     if not 1 <= len(files) <= 3:
         raise HTTPException(422, "Send one to three photos")
     photos = [to_jpeg(file) for file in files]
+    return _read(ai, photos)
+
+
+@router.post("/wines/{wine_id}/reread", response_model=LabelOut)
+def reread_label(wine_id: int, request: Request, session: Session = Depends(get_session)):
+    """Read the photos of a wine again, to check what was entered. Nothing is changed."""
+    ai: AIProvider | None = request.app.state.ai
+    if ai is None:
+        raise HTTPException(503, "No AI model is configured")
+    return _read(ai, _pictures(get_wine(session, wine_id), request)[:3])
+
+
+@router.post("/wines/{wine_id}/compare", response_model=ComparisonOut)
+def compare_wines(
+    wine_id: int, body: OtherWine, request: Request, session: Session = Depends(get_session)
+):
+    """Look at both labels and say if this is one wine entered twice. Nothing is changed."""
+    ai: AIProvider | None = request.app.state.ai
+    if ai is None:
+        raise HTTPException(503, "No AI model is configured")
+    wines = [get_wine(session, wine_id), get_wine(session, body.other_id)]
+    photos = [_pictures(wine, request)[-1] for wine in wines]
+    try:
+        answer = ai.compare(photos, *map(_describe, wines))
+    except AIError as error:
+        log.warning("Comparison failed: %s", error)
+        raise HTTPException(502, "The AI model did not answer") from error
+    return ComparisonOut(same=answer.same, reason=answer.reason[:300])
+
+
+def _pictures(wine: Wine, request: Request) -> list[bytes]:
+    folder = request.app.state.photo_dir
+    files = [folder / photo.filename for photo in wine.photos]
+    if photos := [file.read_bytes() for file in files if file.exists()]:
+        return photos
+    raise HTTPException(409, "This wine has no photo")
+
+
+def _describe(wine: Wine) -> str:
+    words = [wine.producer, wine.name, wine.appellation, str(wine.vintage or "non-vintage")]
+    # The name is often the appellation again.
+    label = ", ".join(dict.fromkeys(w for w in words if w))
+    return f"{label} ({wine.colour})"
+
+
+BUBBLES = ("champagne", "cremant", "prosecco", "cava", "franciacorta")
+
+
+def _read(ai: AIProvider, photos: list[bytes]) -> LabelOut:
     try:
         reading = ai.read_label(photos)
     except AIError as error:
@@ -57,7 +108,10 @@ def read_label(files: list[UploadFile], request: Request):
         region=reading.region[:120],
         country=reading.country[:80],
         vintage=vintage,
-        colour=reading.colour,
+        # Rosé champagne is a champagne first: models hesitate, and it would be entered twice.
+        colour="sparkling"
+        if normalise(reading.appellation).startswith(BUBBLES)
+        else reading.colour,
         grapes=reading.grapes[:20],
         ai_ageing=(first, last),
     )
@@ -73,6 +127,7 @@ def read_label(files: list[UploadFile], request: Request):
         window_source=window.source,
         style=style,
         confidence=reading.confidence,
+        quad=reading.quad if usable(reading.quad) else None,
     )
 
 
@@ -115,20 +170,23 @@ def recommend_wines(
 
 @router.post("/wines/{wine_id}/value", response_model=WineOut)
 def value_wine(wine_id: int, request: Request, session: Session = Depends(get_session)):
-    """Look up what this wine sells for today. Costs a few web searches."""
+    """Look up today's price, and the details left blank. Costs a few web searches."""
     ai: AIProvider | None = request.app.state.ai
     if ai is None or not ai.can_value:
         raise HTTPException(503, "Values need the Anthropic model, which can search the web")
     wine = get_wine(session, wine_id)
-    words = [wine.producer, wine.name, wine.appellation, str(wine.vintage or "non-vintage")]
-    # The name is often the appellation again.
-    label = ", ".join(dict.fromkeys(w for w in words if w))
     try:
-        found = ai.value(f"{label} ({wine.colour})")
+        found = ai.value(_describe(wine))
     except AIError as error:
         log.warning("Valuation failed: %s", error)
         raise HTTPException(502, "The AI model did not answer") from error
-    if found is None or not 0 < found.low <= found.high <= 1_000_000:
+    if found:
+        # Only the blanks: what someone typed or read on the label is better.
+        wine.grapes = wine.grapes or found.grapes[:20]
+        wine.region = wine.region or found.region[:120]
+        wine.country = wine.country or found.country[:80]
+        session.commit()
+    if not found or not found.low or not found.high or not found.low <= found.high <= 1_000_000:
         raise HTTPException(404, "No reliable price found for this wine")
     wine.value_low, wine.value_high = found.low, found.high
     wine.value_at, wine.value_sources = now(), found.sources
