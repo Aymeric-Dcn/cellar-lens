@@ -145,6 +145,14 @@ export interface Recommendation {
   too_young: number;
 }
 
+export interface Completion {
+  running: boolean;
+  done: number;
+  total: number;
+  not_found: number[];
+  failed: boolean;
+}
+
 export interface Session {
   signed_in: boolean;
   ai: boolean;

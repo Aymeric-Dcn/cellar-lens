@@ -1,6 +1,7 @@
 import type {
   Bottle,
   Cellar,
+  Completion,
   LabelDraft,
   Quad,
   Rack,
@@ -90,6 +91,10 @@ export const api = {
   markEmpty: (bottle_ids: number[], empty: boolean) =>
     call<Bottle[]>("POST", "/bottles/empty", { bottle_ids, empty }),
   valueWine: (id: number) => call<Wine>("POST", `/wines/${id}/value`),
+
+  completion: () => call<Completion>("GET", "/completion"),
+  startCompletion: () => call<Completion>("POST", "/completion"),
+  stopCompletion: () => call<Completion>("DELETE", "/completion"),
 
   readLabel: (photos: Blob[]) => {
     const form = new FormData();

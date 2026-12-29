@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
-import { api, type ApiError } from "../api";
+import { useEffect, useState } from "react";
+import { api } from "../api";
 import { errorText, euros, useI18n } from "../i18n";
 import { cellarStats } from "../lib/stats";
-import type { Cellar, Wine } from "../types";
+import type { Cellar, Completion, Wine } from "../types";
 import { Message, wineSubtitle, wineTitle } from "./ui";
+
+const WATCH_MS = 4000;
 
 export function StatsView({
   cellar, canValue, onOpen, onChanged,
@@ -15,36 +17,38 @@ export function StatsView({
 }) {
   const { t, lang } = useI18n();
   const stats = cellarStats(cellar);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [notFound, setNotFound] = useState<string[]>([]);
+  const [job, setJob] = useState<Completion | null>(null);
   const [error, setError] = useState("");
-  const stopped = useRef(false);
+  const running = !!job?.running;
 
-  async function valueAll() {
-    const todo = stats.toComplete;
-    if (!confirm(t.valueAllAsk(todo.length))) return;
-    stopped.current = false;
+  // The server does the work: this page only watches, and can be closed.
+  useEffect(() => {
+    let current = true;
+    const look = () =>
+      api.completion().then(
+        (next) => {
+          if (!current) return;
+          setJob(next);
+          if (running) onChanged();
+        },
+        // Watching again later is enough.
+        () => undefined,
+      );
+    look();
+    const timer = running ? setInterval(look, WATCH_MS) : undefined;
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [running, onChanged]);
+
+  const run = (action: () => Promise<Completion>) => {
     setError("");
-    setNotFound([]);
-    for (const [done, wine] of todo.entries()) {
-      if (stopped.current) break;
-      setProgress({ done, total: todo.length });
-      try {
-        // A label that cannot be found is left for a human to cut out.
-        if (!wine.label && wine.photo_ids.length) await api.cutLabel(wine.photo_ids.at(-1)!, null).catch(() => undefined);
-        if (wine.value_low === null) await api.valueWine(wine.id);
-      } catch (e) {
-        // One obscure wine should not stop the others. Anything else should.
-        if ((e as ApiError).status === 404) setNotFound((all) => [...all, `${wineTitle(wine)} ${wineSubtitle(wine)}`]);
-        else {
-          setError(errorText(t, e));
-          break;
-        }
-      }
-    }
-    setProgress(null);
-    await onChanged();
-  }
+    action().then(setJob, (e) => setError(errorText(t, e)));
+  };
+  const notFound = cellar.wines
+    .filter((w) => job?.not_found.includes(w.id) && w.value_low === null)
+    .map((w) => `${wineTitle(w)} ${wineSubtitle(w)}`);
 
   const row = (wine: Wine, right: string) => {
     const bottle = cellar.bottles.find((b) => b.wine_id === wine.id && !b.opened_at && !b.empty)!;
@@ -69,18 +73,22 @@ export function StatsView({
         {stats.priced ? (stats.low === stats.high ? euros(lang, Math.round(stats.low)) : t.range(euros(lang, Math.round(stats.low)), euros(lang, Math.round(stats.high)))) : t.worthUnknown}
       </p>
       <p className="hint">{t.worthBasis(stats.priced, stats.bottles)}</p>
-      {canValue && stats.toComplete.length > 0 && !progress && (
+      {canValue && stats.toComplete.length > 0 && !running && (
         <>
-          <button className="primary" onClick={valueAll}>{t.valueAll(stats.toComplete.length)}</button>
+          <button className="primary" onClick={() => confirm(t.valueAllAsk(stats.toComplete.length)) && run(api.startCompletion)}>{t.valueAll(stats.toComplete.length)}</button>
           <p className="hint">{t.completeHint}</p>
         </>
       )}
-      {progress && (
-        <div className="actions">
-          <p role="status">{t.valuing(progress.done + 1, progress.total)}</p>
-          <button onClick={() => (stopped.current = true)}>{t.stop}</button>
-        </div>
+      {job?.running && (
+        <>
+          <div className="actions">
+            <p role="status">{t.valuing(Math.min(job.done + 1, job.total), job.total)}</p>
+            <button onClick={() => run(api.stopCompletion)}>{t.stop}</button>
+          </div>
+          <p className="hint">{t.canLeave}</p>
+        </>
       )}
+      {job?.failed && !running && <Message>{t.completionFailed}</Message>}
       {!canValue && <p className="hint">{t.noValue}</p>}
       {error && <Message>{error}</Message>}
       {notFound.length > 0 && <p className="hint">{t.notFound}: {notFound.join(", ")}.</p>}
