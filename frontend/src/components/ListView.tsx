@@ -12,7 +12,7 @@ export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId
 
   const byWine = new Map<number, Bottle[]>();
   for (const b of cellar.bottles)
-    if (!!b.opened_at === drunk) byWine.set(b.wine_id, [...(byWine.get(b.wine_id) ?? []), b]);
+    if (b.wine_id !== null && !!b.opened_at === drunk) byWine.set(b.wine_id, [...(byWine.get(b.wine_id) ?? []), b]);
   const words = plain(search).split(/\s+/).filter(Boolean);
   const wines = cellar.wines
     .filter((w) => byWine.has(w.id))
@@ -22,6 +22,7 @@ export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId
     })
     .sort((a, b) => a.drink_to - b.drink_to || a.id - b.id);
 
+  const unknown = cellar.bottles.filter((b) => b.wine_id === null && !b.opened_at).length;
   return (
     <main className="page">
       <h1>{t.bottles}</h1>
@@ -32,6 +33,7 @@ export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId
         value={drunk}
         onChange={setDrunk}
       />
+      {!drunk && unknown > 0 && <p className="hint">{t.toIdentify(unknown)}. {t.toIdentifyHint}</p>}
       {wines.length === 0 && (
         <div className="empty">
           <p>{search || drunk ? t.noResults : t.empty}</p>

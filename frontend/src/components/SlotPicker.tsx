@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useI18n } from "../i18n";
+import { isMissing } from "../lib/rack";
 import type { Cellar, Slot } from "../types";
 import { Choices } from "./ui";
 
@@ -8,12 +9,14 @@ export const sameSlot = (a: Slot, b: Slot) =>
 
 /** The rack from the front. Taken slots can only be chosen when a swap makes sense. */
 export function SlotPicker({
-  cellar, value, onToggle, allowTaken = false,
+  cellar, value, onToggle, allowTaken = false, allowUnidentified = false,
 }: {
   cellar: Cellar;
   value: Slot[];
   onToggle: (slot: Slot) => void;
   allowTaken?: boolean;
+  /** Bottles without a wine can be chosen, to give them one. */
+  allowUnidentified?: boolean;
 }) {
   const { t } = useI18n();
   const [rackId, setRackId] = useState(value[0]?.rack_id ?? cellar.racks[0]?.id);
@@ -23,7 +26,7 @@ export function SlotPicker({
     return new Map(
       cellar.bottles
         .filter((b) => b.rack_id === rackId && !b.opened_at)
-        .map((b) => [`${b.row}:${b.col}`, colours.get(b.wine_id)]),
+        .map((b) => [`${b.row}:${b.col}`, colours.get(b.wine_id ?? -1) ?? "unknown"]),
     );
   }, [cellar, rackId]);
   if (!rack) return null;
@@ -37,20 +40,22 @@ export function SlotPicker({
           onChange={setRackId}
         />
       )}
-      <div className="picker-rack">
+      <div className={rack.cols > 7 ? "picker-rack small" : "picker-rack"}>
         {Array.from({ length: rack.rows }, (_, row) => (
           <div key={row} className={rack.staggered && row % 2 ? "picker-row shifted" : "picker-row"}>
             {Array.from({ length: rack.cols }, (_, col) => {
               const slot = { rack_id: rack.id, row, col };
+              if (isMissing(rack, row, col)) return <span key={col} className="no-hole" />;
+              const card = rack.marker_slots?.some(([r, c]) => r === row && c === col);
               const colour = taken.get(`${row}:${col}`);
               return (
                 <button
                   key={col}
                   type="button"
-                  className={colour ? `hole wine-${colour}` : "hole"}
+                  className={colour ? `hole wine-${colour}` : card ? "hole card" : "hole"}
                   aria-label={t.slotName(rack.name, row + 1, col + 1)}
                   aria-pressed={value.some((s) => sameSlot(s, slot))}
-                  disabled={!!colour && !allowTaken}
+                  disabled={(!!card && !colour) || (!!colour && !allowTaken && !(allowUnidentified && colour === "unknown"))}
                   onClick={() => onToggle(slot)}
                 />
               );

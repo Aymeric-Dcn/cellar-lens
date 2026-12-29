@@ -42,7 +42,8 @@ export function CellarView({
 
   const soon = cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id);
   const inside = cellar.bottles.filter((b) => !b.opened_at);
-  const soonCount = inside.filter((b) => soon.includes(b.wine_id)).length;
+  const soonCount = inside.filter((b) => b.wine_id !== null && soon.includes(b.wine_id)).length;
+  const unknown = inside.filter((b) => b.wine_id === null).length;
   return (
     <div className="cellar">
       <div ref={host} className="scene" role="img" aria-label={t.cellar} />
@@ -56,7 +57,10 @@ export function CellarView({
         !selection && (
           <>
             <div className="overview">
-              <p>{t.bottleCount(inside.length)}</p>
+              <p>
+                {t.bottleCount(inside.length)}
+                {unknown > 0 && <small>{t.toIdentify(unknown)}</small>}
+              </p>
               {highlight ? (
                 <button onClick={onClearHighlight}>{t.clearHighlight}</button>
               ) : (

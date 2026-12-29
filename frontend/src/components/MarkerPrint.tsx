@@ -20,16 +20,23 @@ export function MarkerPrint({ rack, onClose }: { rack: Rack; onClose: () => void
   }, [rack.id]);
   // The drawing includes the white margin on each side.
   const paper = `${rack.marker_mm + 2 * markerMargin(rack.marker_mm)}mm`;
-  const captions = [t.corner0, t.corner1, t.corner2, t.corner3];
+  const cards = rack.marker_slots;
+  const captions = cards
+    ? cards.map(([row, col]) => t.slotName(rack.name, row + 1, col + 1))
+    : [t.corner0, t.corner1, t.corner2, t.corner3];
+  // A card as large as the slot is easy to centre on the hole.
+  const card = cards ? { width: `${rack.slot_w_mm}mm`, height: `${rack.slot_h_mm}mm` } : undefined;
   return (
     <main className="print">
       <h1>{t.markersTitle(rack.name)}</h1>
-      <p>{t.markersHint}</p>
+      <p>{cards ? t.markersCardHint : t.markersHint}</p>
       <p>{t.markersCheck(rack.marker_mm)}</p>
       <div className="markers">
         {markers.map((src, i) => (
           <figure key={src}>
-            <img src={src} alt="" style={{ width: paper, height: paper }} />
+            <div className={cards ? "marker-card" : undefined} style={card}>
+              <img src={src} alt="" style={{ width: paper, height: paper }} />
+            </div>
             <figcaption>{captions[i]}</figcaption>
           </figure>
         ))}

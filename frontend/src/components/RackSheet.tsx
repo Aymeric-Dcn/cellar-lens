@@ -1,15 +1,15 @@
 import { type FormEvent, useState } from "react";
 import { api } from "../api";
 import { errorText, useI18n } from "../i18n";
-import { rackSize } from "../lib/rack";
+import { isMissing, rackSize, suggestMarkerSlots } from "../lib/rack";
 import type { Cellar, Rack, RackIn } from "../types";
-import { Field, Message, NumberField, Sheet } from "./ui";
+import { Choices, Field, Message, NumberField, Sheet } from "./ui";
 
 /** A new rack stands to the right of the others, so the 3D view works without any setup. */
 function nextRack(cellar: Cellar, name: string): RackIn {
   const base: RackIn = {
     name, rows: 6, cols: 6, staggered: false, slot_w_mm: 100, slot_h_mm: 100, marker_mm: 50,
-    x: 0, y: 0, z: 0, rotation: 0,
+    x: 0, y: 0, z: 0, rotation: 0, material: "wood", missing: [], marker_slots: null,
   };
   if (!cellar.racks.length) return base;
   const edge = Math.max(...cellar.racks.map((r) => r.x + rackSize(r).width / 2000));
@@ -44,8 +44,19 @@ export function RackSheet({
   }
   function save(event: FormEvent) {
     event.preventDefault();
-    run(() => (rack ? api.updateRack(rack.id, form) : api.createRack(form)));
+    // Shrinking the rack can leave niches and marker cards outside it.
+    const inside = ([row, col]: [number, number]) => row < form.rows && col < form.cols;
+    const missing = form.missing.filter(inside);
+    const marker_slots = form.marker_slots?.every(inside) ? form.marker_slots : form.marker_slots && cards();
+    const body = { ...form, missing, marker_slots };
+    run(() => (rack ? api.updateRack(rack.id, body) : api.createRack(body)));
   }
+  const cards = () => {
+    const taken = new Set(
+      cellar.bottles.filter((b) => rack && b.rack_id === rack.id && !b.opened_at).map((b) => `${b.row}:${b.col}`),
+    );
+    return suggestMarkerSlots(form, (row, col) => taken.has(`${row}:${col}`));
+  };
   type Numeric = { [K in keyof RackIn]: RackIn[K] extends number ? K : never }[keyof RackIn];
   const number = (key: Numeric, label: string, min: number, max: number, step: number | "any" = 1) => (
     <NumberField
@@ -65,6 +76,12 @@ export function RackSheet({
         <Field label={t.name}>
           <input value={form.name} required maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Field>
+        <Choices
+          label={t.material}
+          options={[{ value: "wood" as const, label: t.wood }, { value: "terracotta" as const, label: t.terracotta }]}
+          value={form.material}
+          onChange={(material) => setForm({ ...form, material })}
+        />
         <div className="pair">
           {number("rows", t.rows, 1, 40)}
           {number("cols", t.columns, 1, 40)}
@@ -79,6 +96,36 @@ export function RackSheet({
         </div>
         <p className="hint">{t.slotHint}</p>
         <details>
+          <summary>{t.niches}</summary>
+          <p className="hint">{t.nichesHint}</p>
+          <div className="picker-rack small">
+            {form.rows <= 40 && form.cols <= 40 && Array.from({ length: form.rows || 0 }, (_, row) => (
+              <div key={row} className="picker-row">
+                {Array.from({ length: form.cols || 0 }, (_, col) => {
+                  const gone = isMissing(form, row, col);
+                  return (
+                    <button
+                      key={col}
+                      type="button"
+                      className={gone ? "hole gone" : "hole"}
+                      aria-pressed={gone}
+                      aria-label={t.slotName(t.niches, row + 1, col + 1)}
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          missing: gone
+                            ? form.missing.filter(([r, c]) => r !== row || c !== col)
+                            : [...form.missing, [row, col]],
+                        })
+                      }
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </details>
+        <details>
           <summary>{t.position}</summary>
           <div className="pair">
             {number("x", t.posX, -50, 50, "any")}
@@ -88,6 +135,15 @@ export function RackSheet({
           </div>
         </details>
         {number("marker_mm", t.markerSize, 20, 200, "any")}
+        <div className="field">
+          <span>{t.markerPlace}</span>
+          <Choices
+            label={t.markerPlace}
+            options={[{ value: false as boolean, label: t.markerBeside }, { value: true as boolean, label: t.markerInside }]}
+            value={!!form.marker_slots}
+            onChange={(inside) => setForm({ ...form, marker_slots: inside ? cards() : null })}
+          />
+        </div>
         {error && <Message>{error}</Message>}
         <button className="primary" disabled={busy}>{t.save}</button>
         {rack && (

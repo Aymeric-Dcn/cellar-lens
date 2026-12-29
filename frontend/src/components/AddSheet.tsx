@@ -97,9 +97,10 @@ export function AddSheet({
         >
           <fieldset>
             <legend>{t.where}</legend>
-            {cellar.racks.length > 0 && <p className="hint">{t.whereHint}</p>}
+            {cellar.racks.length > 0 && <p className="hint">{cellar.bottles.some((b) => b.wine_id === null) ? t.whereHintKnown : t.whereHint}</p>}
             <SlotPicker
               cellar={cellar}
+              allowUnidentified
               value={slots}
               onToggle={(s) =>
                 setSlots((all) => (all.some((o) => sameSlot(o, s)) ? all.filter((o) => !sameSlot(o, s)) : [...all, s]))

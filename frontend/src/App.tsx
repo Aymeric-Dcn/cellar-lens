@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { AddSheet } from "./components/AddSheet";
-import { BottleSheet } from "./components/BottleSheet";
+import { BottleSheet, UnknownBottleSheet } from "./components/BottleSheet";
 import { CameraView } from "./components/CameraView";
 import { CellarView, type Selection } from "./components/CellarView";
 import { ChooseView } from "./components/ChooseView";
@@ -71,7 +71,7 @@ export function App() {
     if (!lit || !cellar) return null;
     if (lit === "chosen") return new Set(chosen);
     const soon = new Set(cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id));
-    return new Set(cellar.bottles.filter((b) => soon.has(b.wine_id)).map((b) => b.id));
+    return new Set(cellar.bottles.filter((b) => b.wine_id !== null && soon.has(b.wine_id)).map((b) => b.id));
   }, [lit, chosen, cellar]);
 
   if (session && !session.signed_in)
@@ -139,6 +139,17 @@ export function App() {
           wine={wine}
           onClose={() => setSelection(null)}
           onChanged={refresh}
+          onHeight={setInset}
+        />
+      )}
+      {!panel && bottle && !wine && (
+        <UnknownBottleSheet
+          key={bottle.id}
+          cellar={cellar}
+          bottle={bottle}
+          onClose={() => setSelection(null)}
+          onChanged={refresh}
+          onIdentify={() => setPanel({ kind: "add", slot: selection!.slot })}
           onHeight={setInset}
         />
       )}

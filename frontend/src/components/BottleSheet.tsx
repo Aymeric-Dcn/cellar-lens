@@ -194,6 +194,7 @@ function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; 
       <p className="hint">{t.whereHint}</p>
       <SlotPicker
         cellar={cellar}
+        allowUnidentified
         value={slots}
         onToggle={(s) =>
           setSlots((all) => (all.some((o) => sameSlot(o, s)) ? all.filter((o) => !sameSlot(o, s)) : [...all, s]))
@@ -202,5 +203,47 @@ function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; 
       <NumberField label={t.unplacedCount} value={loose} min={0} max={200} step={1} onChange={(v) => setLoose(v ?? 0)} />
       <button className="primary" disabled={busy || !count} onClick={() => onSave(slots, loose)}>{t.addBottles(count)}</button>
     </>
+  );
+}
+
+/** A bottle seen in the rack whose label nobody has read yet. */
+export function UnknownBottleSheet({
+  cellar, bottle, onClose, onChanged, onIdentify, onHeight,
+}: {
+  cellar: Cellar;
+  bottle: Bottle;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onIdentify: () => void;
+  onHeight?: (pixels: number) => void;
+}) {
+  const { t } = useI18n();
+  const [moving, setMoving] = useState(false);
+  const [error, setError] = useState("");
+  const rack = cellar.racks.find((r) => r.id === bottle.rack_id);
+  const run = (action: () => Promise<unknown>) =>
+    action().then(onChanged).then(onClose, (e) => setError(errorText(t, e)));
+  return (
+    <Sheet title={t.unknownBottle} onClose={onClose} onHeight={onHeight}>
+      <p className="where">{rack ? t.slotName(rack.name, bottle.row! + 1, bottle.col! + 1) : t.unplaced}</p>
+      {moving ? (
+        <SlotPicker
+          cellar={cellar}
+          allowTaken
+          value={rack ? [{ rack_id: rack.id, row: bottle.row!, col: bottle.col! }] : []}
+          onToggle={(slot) => run(() => api.moveBottle(bottle.id, slot))}
+        />
+      ) : (
+        <>
+          <p className="hint">{t.unknownHint}</p>
+          <button className="primary" onClick={onIdentify}>{t.identify}</button>
+          <div className="actions">
+            <button onClick={() => setMoving(true)}>{t.move}</button>
+            <button className="danger" onClick={() => run(() => api.deleteBottle(bottle.id))}>{t.notThere}</button>
+          </div>
+        </>
+      )}
+      {error && <Message>{error}</Message>}
+    </Sheet>
   );
 }
