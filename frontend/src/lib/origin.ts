@@ -13,6 +13,8 @@ export interface Origin {
   /** Its appellation, or null when only the area is known. */
   place: string | null;
   at: LatLon;
+  /** The estate when its town is known, else the same as `at`. */
+  home: LatLon;
 }
 interface Outline {
   west: number;
@@ -66,7 +68,23 @@ const AREAS: [string, Country, string][] = [
 
 const holds = (text: string, key: string) => ` ${text} `.includes(` ${key} `);
 
-export function originOf(wine: Pick<Wine, "appellation" | "name" | "region" | "country">): Origin | null {
+export function originOf(wine: Pick<Wine, "appellation" | "name" | "region" | "country" | "town_places">): Origin | null {
+  const from = place(wine);
+  const towns = wine.town_places ?? [];
+  if (from) {
+    // A merchant may be far from the vines: the point stays in the area of the wine.
+    const near = towns
+      .filter((t) => t.country === from.country && t.area === from.area)
+      .sort((a, b) => kilometres(a.at, from.at) - kilometres(b.at, from.at))[0];
+    return { ...from, home: near?.at ?? from.at };
+  }
+  // "Vin de France" says nothing, but the town of the estate does.
+  const [town] = towns;
+  if (towns.length !== 1 || !MAP[town.country].areas[town.area]) return null;
+  return { country: town.country, area: town.area, place: null, at: town.at, home: town.at };
+}
+
+function place(wine: Pick<Wine, "appellation" | "name" | "region" | "country">): Omit<Origin, "home"> | null {
   const country = plain(wine.country);
   const abroad = country && !["france", "italie", "italy", "italia"].includes(country);
   if (abroad) return null;

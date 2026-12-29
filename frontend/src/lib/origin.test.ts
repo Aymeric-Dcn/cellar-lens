@@ -110,3 +110,19 @@ describe("insights", () => {
     expect(insights({ ...cellar, bottles: [] })).toMatchObject({ all: 0, most: null, bestYear: null, average: null });
   });
 });
+
+describe("the town of the estate", () => {
+  const near = { at: [48.2, 7.36] as [number, number], country: "france" as const, area: "alsace" };
+  const far = { at: [48.86, 2.35] as [number, number], country: "france" as const, area: "champagne" };
+  const wine = { appellation: "Alsace", name: "", region: "", country: "France" };
+
+  it("places the wine better than its appellation, when it is in the same area", () => {
+    expect(originOf({ ...wine, town_places: [far, near] })).toMatchObject({ area: "alsace", place: "Alsace", home: near.at });
+    expect(originOf({ ...wine, town_places: [far] })!.home).toEqual(originOf(wine)!.at);
+  });
+  it("puts on the map a wine that only says France, unless several towns have that name", () => {
+    const table = { ...wine, appellation: "Vin de France" };
+    expect(originOf({ ...table, town_places: [near] })).toMatchObject({ area: "alsace", place: null, home: near.at });
+    expect(originOf({ ...table, town_places: [near, far] })).toBeNull();
+  });
+});
