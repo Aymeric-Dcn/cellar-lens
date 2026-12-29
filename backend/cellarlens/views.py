@@ -1,7 +1,7 @@
 """Turn database rows into response bodies."""
 
-from .models import Bottle, Wine, now
-from .schemas import BottleOut, WineOut
+from .models import Bottle, Room, Wine, now
+from .schemas import BottleOut, RoomOut, WineOut
 from .sommelier.window import status
 
 WINE_FIELDS = set(WineOut.model_fields) - {"status", "photo_ids"}
@@ -20,4 +20,15 @@ def bottle_out(bottle: Bottle) -> BottleOut:
     return BottleOut(
         **{name: getattr(bottle, name) for name in BOTTLE_FIELDS},
         photo_ids=[photo.id for photo in bottle.photos],
+    )
+
+
+def room_out(room: Room | None) -> RoomOut | None:
+    if room is None:
+        return None
+    return RoomOut(
+        width=room.width,
+        depth=room.depth,
+        height=room.height,
+        surfaces={name: file.removesuffix(".jpg") for name, file in room.surfaces.items()},
     )

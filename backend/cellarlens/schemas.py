@@ -1,7 +1,7 @@
 """Request and response bodies."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -25,6 +25,17 @@ class RackIn(BaseModel):
     y: float = Field(0, ge=0, le=10)
     z: float = Field(0, ge=-50, le=50)
     rotation: float = Field(0, ge=-360, le=360)
+    material: Literal["wood", "terracotta"] = "wood"
+    missing: list[tuple[int, int]] = Field(default_factory=list, max_length=1600)
+    # Top left, top right, bottom right, bottom left.
+    marker_slots: list[tuple[int, int]] | None = Field(None, min_length=4, max_length=4)
+
+    @model_validator(mode="after")
+    def places_exist(self):
+        for row, col in [*self.missing, *(self.marker_slots or [])]:
+            if not (0 <= row < self.rows and 0 <= col < self.cols):
+                raise ValueError("This place is outside the rack")
+        return self
 
 
 class RackOut(RackIn, FromORM):
@@ -99,6 +110,22 @@ class BottlesIn(BaseModel):
     unplaced: int = Field(0, ge=0, le=200)
 
 
+HexColour = Annotated[str, Field(pattern="^#[0-9a-fA-F]{6}$")]
+
+
+class Look(BaseModel):
+    capsule: HexColour | None = None
+    glass: HexColour | None = None
+
+
+class UnidentifiedIn(BaseModel):
+    """Bottles seen in the rack whose label nobody has read yet."""
+
+    slots: list[Slot] = Field(min_length=1, max_length=1600)
+    look: Look = Look()
+    flipped: bool = False
+
+
 class MoveIn(BaseModel):
     slot: Slot | None
 
@@ -110,7 +137,7 @@ class OpenIn(BaseModel):
 
 class BottleOut(FromORM):
     id: int
-    wine_id: int
+    wine_id: int | None
     rack_id: int | None
     row: int | None
     col: int | None
@@ -118,7 +145,22 @@ class BottleOut(FromORM):
     opened_at: datetime | None
     rating: int | None
     tasting_note: str
+    look: Look
+    flipped: bool
     photo_ids: list[int]
+
+
+class RoomIn(BaseModel):
+    """In metres, from the middle of the back wall."""
+
+    width: float = Field(gt=0, le=50)
+    depth: float = Field(gt=0, le=50)
+    height: float = Field(gt=0, le=10)
+
+
+class RoomOut(RoomIn):
+    # Changes with the picture, so browsers can cache it for good.
+    surfaces: dict[str, str]
 
 
 class CellarOut(BaseModel):
@@ -128,6 +170,7 @@ class CellarOut(BaseModel):
     racks: list[RackOut]
     wines: list[WineOut]
     bottles: list[BottleOut]
+    room: RoomOut | None
 
 
 class LabelOut(BaseModel):

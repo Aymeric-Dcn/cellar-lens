@@ -27,13 +27,13 @@ def create_rack(body: RackIn, session: Session = Depends(get_session)):
 @router.put("/{rack_id}", response_model=RackOut)
 def update_rack(rack_id: int, body: RackIn, session: Session = Depends(get_session)):
     rack = _get(session, rack_id)
-    stranded = session.scalars(
-        select(Bottle).where(
-            Bottle.rack_id == rack_id,
-            Bottle.opened_at.is_(None),
-            (Bottle.row >= body.rows) | (Bottle.col >= body.cols),
-        )
-    ).all()
+    inside = session.scalars(
+        select(Bottle).where(Bottle.rack_id == rack_id, Bottle.opened_at.is_(None))
+    )
+    missing = set(body.missing)
+    stranded = [
+        b for b in inside if b.row >= body.rows or b.col >= body.cols or (b.row, b.col) in missing
+    ]
     if stranded:
         raise HTTPException(409, f"{len(stranded)} bottle(s) would no longer have a slot")
     for key, value in body.model_dump().items():

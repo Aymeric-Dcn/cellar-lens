@@ -8,7 +8,7 @@ from .ai.base import AIProvider
 from .ai.factory import make_provider
 from .config import Settings, get_settings
 from .db import make_engine, make_sessions
-from .routers import bottles, cellar, photos, racks, sommelier, wines
+from .routers import bottles, cellar, photos, racks, room, sommelier, wines
 from .security import COOKIE, SESSION_SECONDS, Guard, require_login
 
 
@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None, ai: AIProvider | None = None) -
         )
 
     private = APIRouter(prefix="/api", dependencies=[Depends(require_login)])
-    for module in (cellar, racks, wines, bottles, photos, sommelier):
+    for module in (cellar, racks, wines, bottles, photos, room, sommelier):
         private.include_router(module.router)
 
     app.include_router(public)

@@ -7,9 +7,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_session
-from ..models import Bottle, Rack, Wine, now
+from ..models import Bottle, Rack, Room, Wine, now
 from ..schemas import CellarOut, RackOut
-from ..views import bottle_out, wine_out
+from ..views import bottle_out, room_out, wine_out
 
 router = APIRouter(tags=["cellar"])
 
@@ -26,6 +26,7 @@ def read_cellar(request: Request, session: Session = Depends(get_session)):
         racks=[RackOut.model_validate(r) for r in session.scalars(select(Rack).order_by(Rack.id))],
         wines=[wine_out(w) for w in wines],
         bottles=[bottle_out(b) for b in bottles],
+        room=room_out(session.get(Room, 1)),
     )
     body = cellar.model_dump_json()
     etag = f'"{hashlib.sha256(body.encode()).hexdigest()[:32]}"'
@@ -52,7 +53,7 @@ def export_csv(session: Session = Depends(get_session)):
     racks = {r.id: r.name for r in session.scalars(select(Rack))}
     rows = session.scalars(select(Bottle).options(selectinload(Bottle.wine)).order_by(Bottle.id))
     for b in rows:
-        w = b.wine
+        w = b.wine or Wine(name="?")
         cells = [w.producer, w.name, w.appellation, w.vintage, w.colour, w.price]
         cells += [w.drink_from, w.drink_to, racks.get(b.rack_id)]
         cells += [None if b.row is None else b.row + 1, None if b.col is None else b.col + 1]
