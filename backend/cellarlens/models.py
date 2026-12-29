@@ -31,7 +31,9 @@ class Rack(Base):
     slot_w_mm: Mapped[float] = mapped_column(default=100)
     slot_h_mm: Mapped[float] = mapped_column(default=100)
     marker_mm: Mapped[float] = mapped_column(default=50)
-    # wood | terracotta | shelf (standing bottles) | pile (lying loose)
+    # Which cellar it belongs to: "" is the main one, others are named (a wine fridge...).
+    place: Mapped[str] = mapped_column(String(60), default="")
+    # wood | terracotta | shelf (standing bottles) | pile (lying loose) | cabinet (wine fridge)
     material: Mapped[str] = mapped_column(String(16), default="wood")
     # [row, col] places without a slot: niches, a missing block...
     missing: Mapped[list[list[int]]] = mapped_column(JSON, default=list)

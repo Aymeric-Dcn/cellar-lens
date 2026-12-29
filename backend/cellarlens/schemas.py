@@ -15,6 +15,7 @@ class FromORM(BaseModel):
 
 class RackIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
+    place: str = Field("", max_length=60)
     rows: int = Field(ge=1, le=40)
     cols: int = Field(ge=1, le=40)
     staggered: bool = False
@@ -26,7 +27,7 @@ class RackIn(BaseModel):
     y: float = Field(0, ge=0, le=10)
     z: float = Field(0, ge=-50, le=50)
     rotation: float = Field(0, ge=-360, le=360)
-    material: Literal["wood", "terracotta", "shelf", "pile"] = "wood"
+    material: Literal["wood", "terracotta", "shelf", "pile", "cabinet"] = "wood"
     missing: list[tuple[int, int]] = Field(default_factory=list, max_length=1600)
     # Top left, top right, bottom right, bottom left.
     marker_slots: list[tuple[int, int]] | None = Field(None, min_length=4, max_length=4)
