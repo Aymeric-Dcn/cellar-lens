@@ -31,6 +31,12 @@ class Rack(Base):
     slot_w_mm: Mapped[float] = mapped_column(default=100)
     slot_h_mm: Mapped[float] = mapped_column(default=100)
     marker_mm: Mapped[float] = mapped_column(default=50)
+    # wood | terracotta
+    material: Mapped[str] = mapped_column(String(16), default="wood")
+    # [row, col] places without a slot: niches, a missing block...
+    missing: Mapped[list[list[int]]] = mapped_column(JSON, default=list)
+    # Four empty slots covered by the camera markers, or null when they are beside the rack.
+    marker_slots: Mapped[list[list[int]] | None] = mapped_column(JSON)
     # Placement in the 3D view, in metres and degrees.
     x: Mapped[float] = mapped_column(default=0)
     y: Mapped[float] = mapped_column(default=0)
@@ -88,7 +94,8 @@ class Bottle(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    wine_id: Mapped[int] = mapped_column(ForeignKey("wines.id", ondelete="CASCADE"))
+    # Null while nobody has read the label yet.
+    wine_id: Mapped[int | None] = mapped_column(ForeignKey("wines.id", ondelete="CASCADE"))
     rack_id: Mapped[int | None] = mapped_column(ForeignKey("racks.id"))
     row: Mapped[int | None]
     col: Mapped[int | None]
@@ -96,8 +103,12 @@ class Bottle(Base):
     opened_at: Mapped[datetime | None]
     rating: Mapped[int | None]
     tasting_note: Mapped[str] = mapped_column(Text, default="")
+    # Colours seen on this very bottle: {"capsule": "#rrggbb", "glass": "#rrggbb"}
+    look: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    # Stored with its base towards the room.
+    flipped: Mapped[bool] = mapped_column(default=False)
 
-    wine: Mapped[Wine] = relationship(back_populates="bottles")
+    wine: Mapped[Wine | None] = relationship(back_populates="bottles")
     photos: Mapped[list["Photo"]] = relationship(
         back_populates="bottle", cascade="all, delete-orphan"
     )
@@ -116,6 +127,22 @@ class Photo(Base):
 
     wine: Mapped[Wine | None] = relationship(back_populates="photos")
     bottle: Mapped[Bottle | None] = relationship(back_populates="photos")
+
+
+class Room(Base):
+    """The room around the racks. There is at most one, with id 1.
+
+    The origin is on the floor, at the middle of the back wall's racks.
+    """
+
+    __tablename__ = "rooms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    width: Mapped[float]
+    depth: Mapped[float]
+    height: Mapped[float]
+    # Picture files by surface: floor, ceiling, terracotta
+    surfaces: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
 
 
 class DishProfile(Base):

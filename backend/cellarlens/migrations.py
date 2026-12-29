@@ -1,0 +1,48 @@
+"""Schema upgrades, tracked with SQLite's own user_version counter."""
+
+from sqlalchemy import Connection, Engine, MetaData, inspect
+from sqlalchemy.schema import CreateTable
+
+from .models import Base, Bottle
+
+VERSION = 1
+
+
+def migrate(engine: Engine) -> None:
+    with engine.connect() as db:
+        existing = inspect(db).get_table_names()
+        version = db.exec_driver_sql("PRAGMA user_version").scalar()
+        db.rollback()
+        if existing and version < 1:
+            _real_cellars(db)
+        Base.metadata.create_all(db)
+        db.exec_driver_sql(f"PRAGMA user_version = {VERSION}")
+        db.commit()
+
+
+def _real_cellars(db: Connection) -> None:
+    """Version 1: niches, terracotta, and bottles nobody has identified yet."""
+    # SQLite cannot make a column nullable, so the table is copied. Foreign keys
+    # must be off, or dropping the old table would take the photos with it.
+    db.exec_driver_sql("PRAGMA foreign_keys = OFF")
+    for column in (
+        "material VARCHAR(16) NOT NULL DEFAULT 'wood'",
+        "missing JSON NOT NULL DEFAULT '[]'",
+        "marker_slots JSON",
+    ):
+        db.exec_driver_sql(f"ALTER TABLE racks ADD COLUMN {column}")
+    copy = MetaData()
+    for table in Base.metadata.sorted_tables:
+        if table is not Bottle.__table__:
+            table.to_metadata(copy)
+    db.execute(CreateTable(Bottle.__table__.to_metadata(copy, name="bottles_new")))
+    kept = "id, wine_id, rack_id, row, col, added_at, opened_at, rating, tasting_note"
+    db.exec_driver_sql(
+        f"INSERT INTO bottles_new ({kept}, look, flipped) SELECT {kept}, '{{}}', 0 FROM bottles"
+    )
+    db.exec_driver_sql("DROP TABLE bottles")
+    db.exec_driver_sql("ALTER TABLE bottles_new RENAME TO bottles")
+    for index in Bottle.__table__.indexes:
+        index.create(db)
+    db.commit()
+    db.exec_driver_sql("PRAGMA foreign_keys = ON")

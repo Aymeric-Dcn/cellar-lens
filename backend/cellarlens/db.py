@@ -7,7 +7,7 @@ from fastapi import Request
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
-from .models import Base
+from .migrations import migrate
 
 
 def make_engine(data_dir: Path) -> Engine:
@@ -23,7 +23,7 @@ def make_engine(data_dir: Path) -> Engine:
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.close()
 
-    Base.metadata.create_all(engine)
+    migrate(engine)
     return engine
 
 
