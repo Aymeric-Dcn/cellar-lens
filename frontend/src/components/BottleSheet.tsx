@@ -111,7 +111,9 @@ export function BottleSheet({
               <button disabled={busy} onClick={() => run(() => api.markEmpty([bottle.id], !bottle.empty))}>
                 {bottle.empty ? t.markFull : t.markEmpty(1)}
               </button>
+              {bottle.empty && <button disabled={busy} onClick={() => run(() => api.openBottle(bottle.id), onClose)}>{t.throwAway}</button>}
             </div>
+            {bottle.empty && <p className="hint">{t.thrownHint}</p>}
           </>
         )}
       </>
@@ -124,7 +126,7 @@ export function BottleSheet({
         onSave={(quad) => run(() => api.cutLabel(wine.label?.photo_id ?? wine.photo_ids.at(-1)!, quad))}
       />
     ),
-    open: () => <OpenForm busy={busy} onSave={(rating, note) => run(() => api.openBottle(bottle.id, rating, note), onClose)} />,
+    open: () => <OpenForm busy={busy} kept={rack !== undefined} onSave={(rating, note, keep) => run(() => api.openBottle(bottle.id, rating, note, keep), onClose)} />,
     move: () => (
       <>
         <SlotPicker
@@ -212,7 +214,12 @@ function PhotoFrame({
   );
 }
 
-function OpenForm({ busy, onSave }: { busy: boolean; onSave: (rating: number | null, note: string) => void }) {
+function OpenForm({ busy, kept, onSave }: {
+  busy: boolean;
+  /** It has a slot, so its empty bottle can stay there. */
+  kept: boolean;
+  onSave: (rating: number | null, note: string, keep: boolean) => void;
+}) {
   const { t } = useI18n();
   const [rating, setRating] = useState<number | null>(null);
   const [note, setNote] = useState("");
@@ -231,7 +238,8 @@ function OpenForm({ busy, onSave }: { busy: boolean; onSave: (rating: number | n
       <Field label={t.tasting}>
         <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <button className="primary" disabled={busy} onClick={() => onSave(rating, note)}>{t.confirmOpen}</button>
+      <button className="primary" disabled={busy} onClick={() => onSave(rating, note, false)}>{t.confirmOpen}</button>
+      {kept && <button disabled={busy} onClick={() => onSave(rating, note, true)}>{t.keepEmpty}</button>}
     </>
   );
 }

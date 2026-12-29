@@ -51,6 +51,7 @@ const en = {
   no3dHint: "Turn on hardware acceleration in its settings, or use another browser. Everything else works: choose a wine, or browse your bottles.",
   crashed: "The app stopped", reload: "Reload",
   // Empty bottles, value, facing a rack
+  keepEmpty: "We drank it, keep the empty bottle", throwAway: "Take it out", thrownHint: "It moves to the drunk bottles. You can bring it back.",
   empties: "Empty", markEmpty: (n: number) => (n === 1 ? "It is empty" : `These ${n} are empty`), markFull: "It is full",
   emptyBottle: "Empty bottle", emptyHint2: "Kept as a souvenir. It is not counted or suggested. You can still photograph its label.",
   addLabel: "Add its label", plusEmpty: (n: number) => `plus ${n} empty`,
@@ -210,6 +211,7 @@ const fr: Dictionary = {
   openAsk: "Alors, ce vin ?", confirmOpen: "Enregistrer et libérer la place",
   deleteWine: "Supprimer ce vin",
   deleteWineAsk: "Supprimer ce vin, ses bouteilles et ses photos ? C'est définitif.",
+  keepEmpty: "C'est bu, garder la bouteille vide", throwAway: "La retirer de la cave", thrownHint: "Elle passe dans les bouteilles bues. Vous pourrez la remettre.",
   empties: "Vides", markEmpty: (n) => (n <= 1 ? "Elle est vide" : `Ces ${n} sont vides`), markFull: "Elle est pleine",
   emptyBottle: "Bouteille vide", emptyHint2: "Gardée en souvenir. Elle n'est ni comptée ni proposée. Vous pouvez quand même photographier son étiquette.",
   addLabel: "Ajouter son étiquette", plusEmpty: (n) => `et ${n} vides`,

@@ -82,8 +82,8 @@ export const api = {
     call<Bottle[]>("POST", "/bottles", { wine_id, slots, unplaced }),
   moveBottle: (id: number, slot: Slot | null) =>
     call<Bottle[]>("POST", `/bottles/${id}/move`, { slot }),
-  openBottle: (id: number, rating: number | null, tasting_note: string) =>
-    call<Bottle>("POST", `/bottles/${id}/open`, { rating, tasting_note }),
+  openBottle: (id: number, rating: number | null = null, tasting_note = "", keep = false) =>
+    call<Bottle>("POST", `/bottles/${id}/open`, { rating, tasting_note, keep }),
   restoreBottle: (id: number) => call<Bottle>("POST", `/bottles/${id}/restore`),
 
   deleteBottle: (id: number) => call<void>("DELETE", `/bottles/${id}`),
