@@ -22,9 +22,10 @@ function useWhy() {
 
 /** The names of the bottles, each tied to its place in the 3D view by a bent line. */
 export function NameTags({
-  picks, spots, size, onOpen,
+  picks, from, spots, size, onOpen,
 }: {
   picks: Pick[];
+  from: number;
   spots: Spot[];
   size: { width: number; height: number };
   onOpen: (index: number) => void;
@@ -66,7 +67,7 @@ export function NameTags({
           style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
           onClick={() => onOpen(index)}
         >
-          <strong>{index + 1}. {wineTitle(picks[index].wine)}</strong>
+          <strong>{from + index + 1}. {wineTitle(picks[index].wine)}</strong>
           <span>{short(picks[index])}</span>
         </button>
       ))}
@@ -91,10 +92,14 @@ function towards(spot: Spot, size: { width: number; height: number }, area: { x:
 
 /** Arrows to go from one bottle to the next. */
 export function GuideCard({
-  cellar, picks, at, title, note, place, onStep, onOpen, onPlace, onList,
+  cellar, picks, from, total, more, onMore, at, title, note, place, onStep, onOpen, onPlace, onList,
 }: {
   cellar: Cellar;
   picks: Pick[];
+  from: number;
+  total: number;
+  more: number;
+  onMore: () => void;
   at: number | null;
   title: string;
   note: string;
@@ -110,6 +115,10 @@ export function GuideCard({
   const pick = at === null ? undefined : picks[at];
   const rack = cellar.racks.find((r) => r.id === pick?.bottle.rack_id);
   const others = [...new Set(picks.map((p) => p.place))].filter((p) => p !== place);
+  /** None of these will do: a few others, down to the last. */
+  const another = (more > 0 || from > 0) && (
+    <button className="more" onClick={onMore}>{more ? t.morePicks(more) : t.firstPicks}</button>
+  );
   return (
     <div className="guide" role="group" aria-label={title}>
       <button className="arrow" aria-label={t.previousBottle} disabled={!picks.length} onClick={() => onStep(step(at, -1, picks.length))}>
@@ -133,8 +142,9 @@ export function GuideCard({
       <div className="guide-more">
         {pick ? (
           <>
-            <span>{t.stepOf(at! + 1, picks.length)}</span>
-            <button className="quiet" onClick={() => onStep(null)}>{t.overview}</button>
+            <span>{t.stepOf(from + at! + 1, total)}</span>
+            <button className="quiet" onClick={() => onStep(null)}>{t.backToPicks}</button>
+            {another}
           </>
         ) : (
           <>
@@ -143,6 +153,7 @@ export function GuideCard({
                 {t.alsoIn(picks.filter((x) => x.place === p).length, p || t.mainPlace)}
               </button>
             ))}
+            {another}
             {onList && <button className="quiet" onClick={onList}>{t.fullList}</button>}
           </>
         )}

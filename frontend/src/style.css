@@ -249,6 +249,8 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 p.guide-wine span { white-space: normal; }
 .guide-wine span { font-size: 0.875rem; color: var(--ink-soft); }
 .guide-more { grid-column: 1 / -1; min-height: 44px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 1rem; font-size: 0.92rem; }
+.guide-more .more { min-height: 40px; }
+.overview .leave { background: var(--plaster); border-color: var(--plaster); color: var(--ink); }
 .guide-more:empty { display: none; }
 
 /* Camera ------------------------------------------------------------------ */

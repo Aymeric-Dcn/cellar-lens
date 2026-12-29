@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { isUnknown, similarNeighbours } from "../lib/groups";
-import { type Pick, SHOWN } from "../lib/guide";
+import type { Pick } from "../lib/guide";
 import { CellarScene, type Spot } from "../scene/CellarScene";
 import type { Cellar, Rack, Slot } from "../types";
 import { DishBar, GuideCard, NameTags } from "./Guide";
@@ -12,7 +12,13 @@ const CARD = 190;
 
 /** Bottles to walk through, and the one we are at. */
 export interface Guide {
+  /** Those on screen now. */
   picks: Pick[];
+  /** How many came before them, how many there are in all, and how many the next page adds. */
+  from: number;
+  total: number;
+  more: number;
+  onMore: () => void;
   title: string;
   note: string;
   at: number | null;
@@ -136,7 +142,7 @@ export function CellarView({
   const named = useMemo(() => {
     if (!guide || selection || picked || stop || no3d) return [];
     const here = new Set(cellar.racks.map((r) => r.id));
-    return guide.picks.filter((p) => here.has(p.bottle.rack_id!)).slice(0, SHOWN);
+    return guide.picks.filter((p) => here.has(p.bottle.rack_id!));
   }, [guide?.picks, selection, picked, stop, no3d, cellar]);
   const [view, setView] = useState<{ spots: Spot[]; width: number; height: number }>({ spots: [], width: 1, height: 1 });
   useEffect(() => {
@@ -168,6 +174,7 @@ export function CellarView({
       {named.length > 0 && guide && (
         <NameTags
           picks={guide.picks}
+          from={guide.from}
           spots={view.spots.filter((s) => named.some((p) => p.bottle.id === s.id))}
           size={view}
           onOpen={guide.onStep}
@@ -195,7 +202,7 @@ export function CellarView({
                 {unknown > 0 && <small>{t.toIdentify(unknown)}</small>}
               </p>
               {highlight || guide ? (
-                <button onClick={onClearHighlight}>{t.clearHighlight}</button>
+                <button className="leave" onClick={onClearHighlight}>{t.clearHighlight}</button>
               ) : (
                 soonCount > 0 && <button className="soon" onClick={onHighlightSoon}>{t.drinkSoonCount(soonCount)}</button>
               )}

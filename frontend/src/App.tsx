@@ -10,9 +10,9 @@ import { MarkerPrint } from "./components/MarkerPrint";
 import { RackSheet } from "./components/RackSheet";
 import { Message, Sheet } from "./components/ui";
 import { errorText, type Lang, useI18n } from "./i18n";
-import { bestPicks, soonPicks } from "./lib/guide";
-import { useRecommendation } from "./lib/recommendation";
+import { bestPicks, pageOf, soonPicks } from "./lib/guide";
 import { isUnknown, nextUnknown, similarNeighbours } from "./lib/groups";
+import { useRecommendation } from "./lib/recommendation";
 import type { Cellar, Rack, RecommendIn, Session, Slot } from "./types";
 
 const TABS = ["cellar", "choose", "camera", "bottles"] as const;
@@ -23,6 +23,8 @@ const REFRESH_MS = 15_000;
 /** Without a connection, look for it more often. */
 const RETRY_MS = 5_000;
 
+const NOTHING_ASKED: RecommendIn = { dish: "", colours: [], max_price: null, occasion: "everyday" };
+
 export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const { t, lang } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
@@ -31,7 +33,9 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [tab, setTab] = useState<Tab>("cellar");
   const [selection, setSelection] = useState<Selection | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
-  const [query, setQuery] = useState<RecommendIn>({ dish: "", colours: [], max_price: null, occasion: "everyday" });
+  const [query, setQuery] = useState<RecommendIn>(NOTHING_ASKED);
+  /** Which handful of suggestions is on screen. */
+  const [page, setPage] = useState(0);
   const [lit, setLit] = useState<"chosen" | "soon" | null>(null);
   /** The bottle the arrows brought us to, or null for the view of the whole cellar. */
   const [stop, setStop] = useState<number | null>(null);
@@ -107,11 +111,13 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   
 
   const { result, error } = useRecommendation(tab === "choose" || lit === "chosen" ? query : null, cellar);
-  const picks = useMemo(() => {
+  const every = useMemo(() => {
     if (!cellar || !lit) return null;
     if (lit === "soon") return soonPicks(cellar);
     return result && bestPicks(cellar, result);
   }, [cellar, lit, result]);
+  const offer = useMemo(() => every && pageOf(every, page), [every, page]);
+  const picks = offer?.shown ?? null;
   const chosen = useMemo(() => (lit === "chosen" && picks ? picks.map((p) => p.bottle.id) : []), [lit, picks]);
 
   const highlight = useMemo(() => {
@@ -144,9 +150,16 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const light = (what: "chosen" | "soon" | null) => {
     setLit(what);
     setStop(null);
+    setPage(0);
     setFacing(null);
   };
+  const leaveGuide = () => {
+    light(null);
+    setQuery({ ...query, dish: "" });
+  };
   const go = (next: Tab) => {
+    // Tapping the cellar while in the cellar is the way out people try first.
+    if (next === tab && next === "cellar" && lit && !selection && !panel) leaveGuide();
     setTab(next);
     setSelection(null);
     setPanel(null);
@@ -197,18 +210,22 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           }}
           onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(new Set()), () => setOffline(true))}
           onHighlightSoon={() => light("soon")}
-          onClearHighlight={() => {
-            light(null);
-            setQuery({ ...query, dish: "" });
-          }}
+          onClearHighlight={leaveGuide}
           dish={query.dish}
           onDish={(dish) => {
             setQuery({ ...query, dish });
             light(dish.trim() ? "chosen" : null);
           }}
           guide={
-            picks && {
+            offer && picks && {
               picks,
+              from: offer.from,
+              total: every!.length,
+              more: offer.more,
+              onMore: () => {
+                setPage(offer.more ? page + 1 : 0);
+                setStop(null);
+              },
               title: lit === "soon" ? t.drinkSoonCount(highlight?.size ?? 0) : dishes?.length ? t.forDish(dishes.join(", ")) : t.toDrinkFirst,
               note: lit === "chosen" ? error || (result?.dish_understood === false ? t.dishUnknown : "") : "",
               at: stop === null || !picks.length ? null : Math.min(stop, picks.length - 1),
@@ -236,7 +253,15 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
         <ChooseView
           cellar={cellar}
           query={query}
-          onQuery={setQuery}
+          onQuery={(next) => {
+            setQuery(next);
+            setPage(0);
+            setStop(null);
+          }}
+          onReset={query === NOTHING_ASKED ? undefined : () => {
+            light(null);
+            setQuery(NOTHING_ASKED);
+          }}
           result={result}
           error={error}
           keepAbove={session.keep_above}

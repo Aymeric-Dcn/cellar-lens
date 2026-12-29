@@ -5,11 +5,13 @@ import { Choices, LifeLine, Message, StatusTag, wineSubtitle, wineTitle } from "
 const BUDGETS = [10, 20, 40, 80];
 
 export function ChooseView({
-  cellar, query, onQuery, result, error, keepAbove, onOpen, onShow,
+  cellar, query, onQuery, onReset, result, error, keepAbove, onOpen, onShow,
 }: {
   cellar: Cellar;
   query: RecommendIn;
   onQuery: (query: RecommendIn) => void;
+  /** Missing when there is nothing to undo. */
+  onReset?: () => void;
   result: Recommendation | null;
   error: string;
   keepAbove: number;
@@ -91,6 +93,7 @@ export function ChooseView({
         value={query.occasion}
         onChange={(occasion) => onQuery({ ...query, occasion })}
       />
+      {onReset && <button onClick={onReset}>{t.startOver}</button>}
       {error && <Message>{error}</Message>}
       {result && (
         <section aria-live="polite">
