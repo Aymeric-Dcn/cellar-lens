@@ -70,6 +70,10 @@ Browsers only allow the live camera over HTTPS. Two ways to get it:
   phone, install it, and on iPhone also enable it in Settings, General, About, Certificate Trust
   Settings.
 
+To identify bottles without setting up HTTPS, set `APP_BIND=0.0.0.0` and a password in `.env`, then
+open `http://<server address>:8000` over Wi-Fi or your own VPN. Label photos work there, because they
+go through the phone's camera app. Only the live camera view and offline mode need HTTPS.
+
 Then use "Add to Home Screen". Do not expose port 8000 to the internet.
 
 ## Setting up a real cellar

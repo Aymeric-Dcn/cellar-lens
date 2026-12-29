@@ -8,8 +8,8 @@ services:
     volumes:
       - cellar:/data
     ports:
-      # This machine only. Phones come in through HTTPS, which the camera requires.
-      - "127.0.0.1:8000:8000"
+      # This machine only, unless APP_BIND opens it to the network.
+      - "${APP_BIND:-127.0.0.1}:8000:8000"
     extra_hosts:
       # Lets OLLAMA_URL=http://host.docker.internal:11434 reach Ollama on the host.
       - "host.docker.internal:host-gateway"
