@@ -9,8 +9,8 @@ import { ListView } from "./components/ListView";
 import { MarkerPrint } from "./components/MarkerPrint";
 import { RackSheet } from "./components/RackSheet";
 import { Message, Sheet } from "./components/ui";
-import { errorText, useI18n } from "./i18n";
-import { nextUnknown, similarNeighbours } from "./lib/groups";
+import { errorText, type Lang, useI18n } from "./i18n";
+import { isUnknown, nextUnknown, similarNeighbours } from "./lib/groups";
 import type { Cellar, Rack, Session, Slot } from "./types";
 
 const TABS = ["cellar", "choose", "camera", "bottles"] as const;
@@ -19,7 +19,7 @@ type Panel = { kind: "add"; slots: Slot[] } | { kind: "rack"; rack: Rack | null 
 
 const REFRESH_MS = 15_000;
 
-export function App() {
+export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const { t } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
   const [cellar, setCellar] = useState<Cellar | null>(null);
@@ -34,6 +34,8 @@ export function App() {
   const [whole, setWhole] = useState(true);
   /** Set while going through the bottles to identify, one group after the other. */
   const [touring, setTouring] = useState(false);
+  /** The rack we stand in front of, or null for the whole cellar. */
+  const [facing, setFacing] = useState<number | null>(null);
   const latest = useRef("");
 
   const refresh = useCallback(async () => {
@@ -73,16 +75,16 @@ export function App() {
 
   const group = useMemo(() => {
     const start = cellar?.bottles.find((b) => b.id === selection?.bottleId);
-    return start && start.wine_id === null ? similarNeighbours(cellar!.bottles, start) : [];
+    return start && isUnknown(start) ? similarNeighbours(cellar!.bottles, start) : [];
   }, [cellar, selection]);
-  const chosenGroup = whole ? group : group.slice(0, 1);
+  
 
   const highlight = useMemo(() => {
     if (whole && group.length > 1) return new Set(group.map((b) => b.id));
     if (!lit || !cellar) return null;
     if (lit === "chosen") return new Set(chosen);
     const soon = new Set(cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id));
-    return new Set(cellar.bottles.filter((b) => b.wine_id !== null && soon.has(b.wine_id)).map((b) => b.id));
+    return new Set(cellar.bottles.filter((b) => !b.empty && b.wine_id !== null && soon.has(b.wine_id)).map((b) => b.id));
   }, [lit, chosen, cellar, group, whole]);
 
   if (session && !session.signed_in)
@@ -99,6 +101,7 @@ export function App() {
     setPanel(null);
     setTouring(false);
   };
+  const chosenGroup = whole && group.length ? group : bottle ? [bottle] : [];
   const next = touring && bottle ? nextUnknown(cellar, bottle) : null;
   const slotOf = (id: number): Selection => {
     const b = cellar.bottles.find((x) => x.id === id);
@@ -119,6 +122,8 @@ export function App() {
           onSelect={setSelection}
           onHighlightSoon={() => setLit("soon")}
           onClearHighlight={() => setLit(null)}
+          facing={facing}
+          onFace={setFacing}
           onEditRack={(rack) => setPanel({ kind: "rack", rack })}
           onAddRack={() => setPanel({ kind: "rack", rack: null })}
         />
@@ -136,7 +141,15 @@ export function App() {
         />
       )}
       {tab === "camera" && <CameraView cellar={cellar} chosen={chosen} onSelect={setSelection} />}
-      {tab === "bottles" && <ListView cellar={cellar} onOpen={(id) => setSelection(slotOf(id))} />}
+      {tab === "bottles" && (
+        <ListView
+          cellar={cellar}
+          canValue={session.can_value}
+          onOpen={(id) => setSelection(slotOf(id))}
+          onChanged={refresh}
+          onLang={onLang}
+        />
+      )}
 
       <nav aria-label="CellarLens">
         {TABS.slice(0, 2).map((name) => <TabButton key={name} name={name} current={tab} go={go} />)}
@@ -153,7 +166,8 @@ export function App() {
           onClose={() => setSelection(null)}
           onChanged={refresh}
           onHeight={setInset}
-          left={cellar.bottles.filter((b) => b.wine_id === null && !b.opened_at).length}
+          canValue={session.can_value}
+          left={cellar.bottles.filter(isUnknown).length}
           onNext={next ? () => setSelection(slotOf(next.id)) : undefined}
         />
       )}

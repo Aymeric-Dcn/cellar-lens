@@ -64,7 +64,7 @@ export function ChooseView({
             <strong>{wineTitle(wine)}</strong>
             <span>{wineSubtitle(wine)}</span>
           </span>
-          <span className="suggestion-price">{wine.price === null ? "" : euros(lang, wine.price)}</span>
+          <span className="suggestion-price">{wine.worth === null ? "" : euros(lang, Math.round(wine.worth))}</span>
           <span className="suggestion-why">
             {match && <span>{t[match]}</span>}
             <StatusTag status={s.status} />

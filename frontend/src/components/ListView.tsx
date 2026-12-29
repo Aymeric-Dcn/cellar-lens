@@ -1,18 +1,32 @@
 import { useState } from "react";
-import { euros, useI18n } from "../i18n";
+import { euros, type Lang, useI18n } from "../i18n";
+import { isUnknown } from "../lib/groups";
 import type { Bottle, Cellar } from "../types";
+import { StatsView } from "./StatsView";
 import { Choices, LifeLine, StatusTag, wineSubtitle, wineTitle } from "./ui";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId: number) => void }) {
+type Shown = "inside" | "drunk" | "empty" | "stats";
+
+export function ListView({
+  cellar, canValue, onOpen, onChanged, onLang,
+}: {
+  cellar: Cellar;
+  canValue: boolean;
+  onOpen: (bottleId: number) => void;
+  onChanged: () => Promise<void>;
+  onLang: (lang: Lang) => void;
+}) {
   const { t, lang } = useI18n();
   const [search, setSearch] = useState("");
-  const [drunk, setDrunk] = useState(false);
+  const [shown, setShown] = useState<Shown>("inside");
+  const drunk = shown === "drunk";
+  const belongs = (b: Bottle) => (b.opened_at ? shown === "drunk" : shown === (b.empty ? "empty" : "inside"));
 
   const byWine = new Map<number, Bottle[]>();
   for (const b of cellar.bottles)
-    if (b.wine_id !== null && !!b.opened_at === drunk) byWine.set(b.wine_id, [...(byWine.get(b.wine_id) ?? []), b]);
+    if (b.wine_id !== null && belongs(b)) byWine.set(b.wine_id, [...(byWine.get(b.wine_id) ?? []), b]);
   const words = plain(search).split(/\s+/).filter(Boolean);
   const wines = cellar.wines
     .filter((w) => byWine.has(w.id))
@@ -22,22 +36,29 @@ export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId
     })
     .sort((a, b) => a.drink_to - b.drink_to || a.id - b.id);
 
-  const unknown = cellar.bottles.filter((b) => b.wine_id === null && !b.opened_at).length;
+  const unknown = cellar.bottles.filter(isUnknown).length;
   return (
     <main className="page">
       <h1>{t.bottles}</h1>
-      <input type="search" aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />
       <Choices
         label={t.bottles}
-        options={[{ value: false as boolean, label: t.inCellar }, { value: true as boolean, label: t.drunk }]}
-        value={drunk}
-        onChange={setDrunk}
+        options={[
+          { value: "inside", label: t.inCellar }, { value: "stats", label: t.numbers },
+          { value: "drunk", label: t.drunk }, { value: "empty", label: t.empties },
+        ]}
+        value={shown}
+        onChange={setShown}
       />
-      {!drunk && unknown > 0 && <p className="hint">{t.toIdentify(unknown)}. {t.toIdentifyHint}</p>}
+      {shown === "stats" ? (
+        <StatsView cellar={cellar} canValue={canValue} onOpen={onOpen} onChanged={onChanged} />
+      ) : (
+        <>
+      <input type="search" aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />
+      {shown === "inside" && unknown > 0 && <p className="hint">{t.toIdentify(unknown)}. {t.toIdentifyHint}</p>}
       {wines.length === 0 && (
         <div className="empty">
-          <p>{search || drunk ? t.noResults : t.empty}</p>
-          {!search && !drunk && <p className="hint">{t.emptyHint}</p>}
+          <p>{search || shown !== "inside" ? t.noResults : t.empty}</p>
+          {!search && shown === "inside" && <p className="hint">{t.emptyHint}</p>}
         </div>
       )}
       <ul className="suggestions">
@@ -52,12 +73,12 @@ export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId
                   <strong>{wineTitle(w)}</strong>
                   <span>{wineSubtitle(w)}</span>
                 </span>
-                <span className="suggestion-price">{w.price === null ? "" : euros(lang, w.price)}</span>
+                <span className="suggestion-price">{w.worth === null ? "" : euros(lang, Math.round(w.worth))}</span>
                 <span className="suggestion-why">
                   <span>{t.bottleCount(bottles.length)}</span>
-                  {!drunk && <StatusTag status={w.status} />}
+                  {shown === "inside" && <StatusTag status={w.status} />}
                 </span>
-                {!drunk && <LifeLine years={w} status={w.status} year={cellar.year} />}
+                {shown === "inside" && <LifeLine years={w} status={w.status} year={cellar.year} />}
                 {!drunk && loose > 0 && <span className="suggestion-place">{t.unplaced} ({loose})</span>}
               </button>
             </li>
@@ -65,6 +86,14 @@ export function ListView({ cellar, onOpen }: { cellar: Cellar; onOpen: (bottleId
         })}
       </ul>
       {cellar.bottles.length > 0 && <a className="button" href="/api/export.csv">{t.exportCsv}</a>}
+        </>
+      )}
+      <Choices
+        label={t.language}
+        options={[{ value: "fr", label: "Français" }, { value: "en", label: "English" }]}
+        value={lang}
+        onChange={onLang}
+      />
     </main>
   );
 }

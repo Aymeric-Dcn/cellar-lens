@@ -48,6 +48,25 @@ const en = {
   no3d: "This browser cannot show 3D",
   no3dHint: "Turn on hardware acceleration in its settings, or use another browser. Everything else works: choose a wine, or browse your bottles.",
   crashed: "The app stopped", reload: "Reload",
+  // Empty bottles, value, facing a rack
+  empties: "Empty", markEmpty: (n: number) => (n === 1 ? "It is empty" : `These ${n} are empty`), markFull: "It is full",
+  emptyBottle: "Empty bottle", emptyHint2: "Kept as a souvenir. It is not counted or suggested. You can still photograph its label.",
+  addLabel: "Add its label", plusEmpty: (n: number) => `plus ${n} empty`,
+  numbers: "In numbers", range: (a: string, b: string) => `${a} to ${b}`,
+  worthUnknown: "Value not known yet",
+  worthBasis: (n: number, all: number) => `Counting the ${n} bottles whose value is known, out of ${all}.`,
+  worthCaveat: "A rough idea from prices seen online, for well-kept bottles. Not a valuation for insurance or sale.",
+  valueAll: (n: number) => (n === 1 ? "Look up the value of 1 wine" : `Look up the value of ${n} wines`),
+  valueAllAsk: (n: number) => `Search the web for the price of ${n} wines? Each one uses up to 3 paid searches on your AI account, a few cents.`,
+  valuing: (i: number, n: number) => `Looking up wine ${i} of ${n}…`, stop: "Stop",
+  noValue: "Looking up prices needs the Anthropic model. You can enter prices by hand in each wine.",
+  notFound: "No reliable price found for", valueOne: "Look up today's value", valueAgain: "Look it up again",
+  worthNow: (range: string) => `Sells for about ${range}`, paid: (p: string) => `paid ${p}`,
+  finest: "Finest bottles", oldest: "Oldest vintages", byColour: "By colour",
+  urgent: (n: number, v: string) => `${n} bottles are at or past their last good years, worth about ${v}.`,
+  errNoPrice: "No reliable price found for this wine.",
+  editShort: "Edit", overview: "Whole cellar", rackCount: (n: number, free: number) => `${n} bottles, ${free} free`,
+  language: "Language",
   // To identify, real cellars
   wholeGroup: (n: number) => `This group (${n})`, onlyThis: "Only this one",
   groupHint: "These look the same and touch each other. One photo is enough for all of them. You can still add or remove some.",
@@ -167,6 +186,24 @@ const fr: Dictionary = {
   openAsk: "Alors, ce vin ?", confirmOpen: "Enregistrer et libérer la place",
   deleteWine: "Supprimer ce vin",
   deleteWineAsk: "Supprimer ce vin, ses bouteilles et ses photos ? C'est définitif.",
+  empties: "Vides", markEmpty: (n) => (n <= 1 ? "Elle est vide" : `Ces ${n} sont vides`), markFull: "Elle est pleine",
+  emptyBottle: "Bouteille vide", emptyHint2: "Gardée en souvenir. Elle n'est ni comptée ni proposée. Vous pouvez quand même photographier son étiquette.",
+  addLabel: "Ajouter son étiquette", plusEmpty: (n) => `et ${n} vides`,
+  numbers: "En chiffres", range: (a, b) => `${a} à ${b}`,
+  worthUnknown: "Valeur pas encore connue",
+  worthBasis: (n, all) => `Pour les ${n} bouteilles dont la valeur est connue, sur ${all}.`,
+  worthCaveat: "Un ordre de grandeur d'après les prix vus en ligne, pour des bouteilles bien conservées. Pas une expertise pour l'assurance ou la vente.",
+  valueAll: (n) => (n <= 1 ? `Estimer ${n} vin` : `Estimer ${n} vins`),
+  valueAllAsk: (n) => `Chercher sur le web le prix de ${n} vins ? Chacun utilise jusqu'à 3 recherches payantes sur votre compte d'IA, soit quelques centimes.`,
+  valuing: (i, n) => `Estimation du vin ${i} sur ${n}…`, stop: "Arrêter",
+  noValue: "L'estimation demande le modèle d'Anthropic. Vous pouvez entrer les prix à la main dans chaque vin.",
+  notFound: "Pas de prix fiable trouvé pour", valueOne: "Estimer sa valeur", valueAgain: "Estimer à nouveau",
+  worthNow: (range) => `Se vend environ ${range}`, paid: (p) => `payée ${p}`,
+  finest: "Les plus belles bouteilles", oldest: "Les plus vieux millésimes", byColour: "Par couleur",
+  urgent: (n, v) => `${n} bouteilles arrivent au bout de leurs bonnes années ou les ont dépassées. Elles valent environ ${v}.`,
+  errNoPrice: "Pas de prix fiable trouvé pour ce vin.",
+  editShort: "Modifier", overview: "Tout voir", rackCount: (n, free) => `${n} bouteilles, ${free} libres`,
+  language: "Langue",
   view: "Vue", viewReal: "Scan", viewModel: "Modèle",
   scanLoading: "Chargement du scan…", scanFailed: "Le scan n'a pas pu être chargé. Voici le modèle.",
   no3d: "Ce navigateur n'affiche pas la 3D",
@@ -247,7 +284,17 @@ const fr: Dictionary = {
 };
 
 export type Lang = "en" | "fr";
-export const detectLang = (): Lang => (navigator.language.startsWith("fr") ? "fr" : "en");
+
+/** The choice made in the app, else French for anyone who lists it among their languages. */
+export function detectLang(): Lang {
+  try {
+    const saved = localStorage.getItem("lang");
+    if (saved === "fr" || saved === "en") return saved;
+  } catch {
+    // Private browsing: fall through to the browser's languages.
+  }
+  return navigator.languages.some((l) => l.startsWith("fr")) ? "fr" : "en";
+}
 
 const I18n = createContext<{ lang: Lang; t: Dictionary }>({ lang: "en", t: en });
 export const I18nProvider = I18n.Provider;
@@ -258,6 +305,7 @@ export function errorText(t: Dictionary, error: unknown, context?: "rack" | "lab
   const status = (error as ApiError).status;
   if (status === 0) return t.errOffline;
   if (status === 409) return context === "rack" ? t.errRackSmall : t.errTaken;
+  if (status === 404) return t.errNoPrice;
   if (status === 429) return t.errMany;
   if (context === "label" && status === 422) return t.errLabel;
   if (status === 502 || status === 503) return t.errAi;

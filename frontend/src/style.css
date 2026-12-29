@@ -145,6 +145,13 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .suggestion .suggestion-price { grid-column: 3; font-variant-numeric: tabular-nums; font-weight: 600; }
 .suggestion-why { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: 0.92rem; }
 .suggestion-place { font-size: 0.875rem; color: var(--ink-soft); }
+.worth { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.bars { display: grid; gap: 0.5rem; }
+.bars > div { display: grid; grid-template-columns: 6rem 1fr 2.5rem; align-items: center; gap: 0.6rem; font-variant-numeric: tabular-nums; }
+.bars i { height: 14px; background: var(--stone); }
+.bars b { display: block; height: 100%; background: var(--wine); }
+.bars span:last-child { text-align: right; }
+.source { display: block; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { padding: 2rem 0; }
 
 /* Slot picker ------------------------------------------------------------- */
@@ -165,6 +172,7 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .wine-unknown { --wine: #6d746f; }
 .hole.wine-unknown { border: 3px double #fff; background-clip: padding-box; }
 .hole.in-area { outline: 3px solid var(--sulphur); }
+.hole.is-empty { border-style: dashed; background: transparent; }
 .dragging { touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
 .hole.wine-unknown:disabled { opacity: 0.8; }
 .hole.card { background: #fff; border-radius: 3px; }
@@ -184,7 +192,14 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .view-switch button { color: #fff; border-color: #fff6; background: #26302ccc; }
 .view-switch button[aria-pressed="true"] { background: var(--plaster); color: var(--ink); }
 .view-switch p { padding: 0.3rem 0.7rem; background: #26302ccc; border-radius: 6px; font-size: 0.9rem; }
-.racks-bar { position: absolute; left: 0; right: 0; bottom: 0.75rem; padding: 0 1rem; display: flex; gap: 0.5rem; overflow-x: auto; }
+.racks-panel { position: absolute; left: 0; right: 0; bottom: 0.75rem; display: grid; gap: 0.6rem; }
+.racks-bar button[aria-pressed="true"] { background: var(--plaster); color: var(--ink); }
+.rack-card { margin: 0 1rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem; display: flex; gap: 0.4rem; align-items: center; background: var(--plaster); border-radius: 10px; }
+.rack-card p { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.rack-card p > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rack-card button { flex: none; min-height: 40px; padding: 0 0.6rem; font-size: 0.92rem; }
+.rack-card span { font-size: 0.875rem; color: var(--ink-soft); }
+.racks-bar { padding: 0 1rem; display: flex; gap: 0.5rem; overflow-x: auto; }
 .racks-bar button { flex: none; color: #fff; border-color: #fff6; background: #26302ccc; font-weight: 500; }
 .notice { position: absolute; inset: 6rem 1rem auto; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }
 .welcome { position: absolute; inset: auto 1rem 1.5rem; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }

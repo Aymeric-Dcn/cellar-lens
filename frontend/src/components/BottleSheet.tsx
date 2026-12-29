@@ -10,7 +10,7 @@ import { WineForm } from "./WineForm";
 type Mode = "view" | "open" | "move" | "edit" | "more";
 
 export function BottleSheet({
-  cellar, bottle, wine, onClose, onChanged, onHeight, left, onNext,
+  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, left, onNext,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -18,6 +18,7 @@ export function BottleSheet({
   onClose: () => void;
   onChanged: () => Promise<void>;
   onHeight?: (pixels: number) => void;
+  canValue: boolean;
   /** Right after identifying: how many are left, and where to go next. */
   left?: number;
   onNext?: () => void;
@@ -50,8 +51,26 @@ export function BottleSheet({
         <div className="facts">
           <StatusTag status={wine.status} />
           <span>{t[wine.colour]}</span>
-          {wine.price !== null && <span>{euros(lang, wine.price)}</span>}
+          {wine.price !== null && <span>{wine.value_low === null ? euros(lang, wine.price) : t.paid(euros(lang, wine.price))}</span>}
+          {bottle.empty && <span>{t.emptyBottle}</span>}
         </div>
+        {wine.value_low !== null && wine.value_high !== null && (
+          <p>
+            <strong>
+              {t.worthNow(
+                wine.value_low === wine.value_high
+                  ? euros(lang, wine.value_low)
+                  : t.range(euros(lang, wine.value_low), euros(lang, wine.value_high)),
+              )}
+            </strong>{" "}
+            <small>
+              ({new Date(`${wine.value_at}Z`).toLocaleDateString(lang)})
+              {wine.value_sources.map(({ url, title }) => (
+                <a key={url} className="source" href={url} target="_blank" rel="noreferrer">{title}</a>
+              ))}
+            </small>
+          </p>
+        )}
         <LifeLine years={wine} status={wine.status} year={cellar.year} />
         <p>
           {t.drinkBetween(wine.drink_from, wine.drink_to)}, {t.best(wine.peak_from, wine.peak_to)}.{" "}
@@ -74,11 +93,19 @@ export function BottleSheet({
           </>
         ) : (
           <>
-            <button className="primary" onClick={() => setMode("open")}>{t.open}</button>
+            {!bottle.empty && <button className="primary" onClick={() => setMode("open")}>{t.open}</button>}
             <div className="actions">
               {cellar.racks.length > 0 && <button onClick={() => setMode("move")}>{rack ? t.move : t.place}</button>}
               <button onClick={() => setMode("more")}>{t.addMore}</button>
               <button onClick={() => setMode("edit")}>{t.edit}</button>
+              {canValue && (
+                <button disabled={busy} onClick={() => run(() => api.valueWine(wine.id))}>
+                  {busy ? t.valuing(1, 1) : wine.value_low === null ? t.valueOne : t.valueAgain}
+                </button>
+              )}
+              <button disabled={busy} onClick={() => run(() => api.markEmpty([bottle.id], !bottle.empty))}>
+                {bottle.empty ? t.markFull : t.markEmpty(1)}
+              </button>
             </div>
           </>
         )}
@@ -225,13 +252,14 @@ export function UnknownBottleSheet({
   onHeight?: (pixels: number) => void;
 }) {
   const { t } = useI18n();
+  const marked = whole && group.length ? group : [bottle];
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState("");
   const rack = cellar.racks.find((r) => r.id === bottle.rack_id);
   const run = (action: () => Promise<unknown>) =>
     action().then(onChanged).then(onClose, (e) => setError(errorText(t, e)));
   return (
-    <Sheet title={t.unknownBottle} onClose={onClose} onHeight={onHeight}>
+    <Sheet title={bottle.empty ? t.emptyBottle : t.unknownBottle} onClose={onClose} onHeight={onHeight}>
       <p className="where">{rack ? t.slotName(rack.name, bottle.row! + 1, bottle.col! + 1) : t.unplaced}</p>
       {moving ? (
         <SlotPicker
@@ -250,10 +278,13 @@ export function UnknownBottleSheet({
               onChange={onWhole}
             />
           )}
-          <p className="hint">{group.length > 1 ? t.groupHint : t.unknownHint}</p>
-          <button className="primary" onClick={onIdentify}>{t.identifyCount(whole ? group.length : 1)}</button>
+          <p className="hint">{bottle.empty ? t.emptyHint2 : group.length > 1 ? t.groupHint : t.unknownHint}</p>
+          <button className="primary" onClick={onIdentify}>{bottle.empty ? t.addLabel : t.identifyCount(marked.length)}</button>
           <div className="actions">
             <button onClick={() => setMoving(true)}>{t.move}</button>
+            <button onClick={() => run(() => api.markEmpty(marked.map((b) => b.id), !bottle.empty))}>
+              {bottle.empty ? t.markFull : t.markEmpty(marked.length)}
+            </button>
             <button className="danger" onClick={() => run(() => api.deleteBottle(bottle.id))}>{t.notThere}</button>
           </div>
         </>

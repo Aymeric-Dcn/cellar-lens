@@ -19,12 +19,14 @@ function prefersScan() {
 }
 
 export function CellarView({
-  cellar, selection, highlight, inset, onSelect, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
+  cellar, selection, highlight, inset, facing, onFace, onSelect, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
 }: {
   cellar: Cellar;
   selection: Selection | null;
   highlight: Set<number> | null;
   inset: number;
+  facing: number | null;
+  onFace: (rackId: number | null) => void;
   onSelect: (selection: Selection) => void;
   onHighlightSoon: () => void;
   onClearHighlight: () => void;
@@ -72,13 +74,17 @@ export function CellarView({
   }, [real, version]);
   useEffect(() => scene.current?.setHighlight(highlight), [highlight]);
   useEffect(() => scene.current?.setInset(inset), [inset]);
+  useEffect(() => scene.current?.face(facing), [facing, cellar]);
   useEffect(() => {
     scene.current?.focus(selection?.slot ?? null, selection?.bottleId ?? null);
     // A new cellar rebuilds the racks, so the pulled bottle has to come out again.
   }, [selection, cellar]);
 
   const soon = cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id);
-  const inside = cellar.bottles.filter((b) => !b.opened_at);
+  const all = cellar.bottles.filter((b) => !b.opened_at);
+  const inside = all.filter((b) => !b.empty);
+  const rack = cellar.racks.find((r) => r.id === facing);
+  const held = all.filter((b) => b.rack_id === facing).length;
   const soonCount = inside.filter((b) => b.wine_id !== null && soon.includes(b.wine_id)).length;
   const unknown = inside.filter((b) => b.wine_id === null).length;
   return (
@@ -102,6 +108,7 @@ export function CellarView({
             <div className="overview">
               <p>
                 {t.bottleCount(inside.length)}
+                {all.length > inside.length && <small>{t.plusEmpty(all.length - inside.length)}</small>}
                 {unknown > 0 && <small>{t.toIdentify(unknown)}</small>}
               </p>
               {highlight ? (
@@ -110,7 +117,7 @@ export function CellarView({
                 soonCount > 0 && <button className="soon" onClick={onHighlightSoon}>{t.drinkSoonCount(soonCount)}</button>
               )}
             </div>
-            {version && !no3d && (
+            {version && !no3d && !rack && (
               <div className="view-switch">
                 <Choices
                   label={t.view}
@@ -128,11 +135,25 @@ export function CellarView({
                 {scan !== "idle" && <p role="status">{scan === "loading" ? t.scanLoading : t.scanFailed}</p>}
               </div>
             )}
-            <div className="racks-bar">
-              {cellar.racks.map((rack) => (
-                <button key={rack.id} onClick={() => onEditRack(rack)}>{rack.name}</button>
-              ))}
-              <button onClick={onAddRack}>{t.addRack}</button>
+            <div className="racks-panel">
+              {rack && (
+                <div className="rack-card">
+                  <p>
+                    <strong>{rack.name}</strong>
+                    <span>{t.rackCount(held, rack.rows * rack.cols - rack.missing.length - held)}</span>
+                  </p>
+                  <button onClick={() => onEditRack(rack)}>{t.editShort}</button>
+                  <button onClick={() => onFace(null)}>{t.overview}</button>
+                </div>
+              )}
+              <div className="racks-bar">
+                {cellar.racks.map((r) => (
+                  <button key={r.id} aria-pressed={r.id === facing} onClick={() => onFace(r.id === facing ? null : r.id)}>
+                    {r.name}
+                  </button>
+                ))}
+                <button onClick={onAddRack}>{t.addRack}</button>
+              </div>
             </div>
           </>
         )

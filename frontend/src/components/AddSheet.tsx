@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { errorText, useI18n } from "../i18n";
+import { isUnknown } from "../lib/groups";
 import type { Cellar, LabelDraft, Slot, WineIn } from "../types";
 import type { Selection } from "./CellarView";
 import { PhotoButton } from "./PhotoButton";
@@ -87,7 +88,7 @@ export function AddSheet({
     <fieldset>
       <legend>{t.where}</legend>
       {cellar.racks.length > 0 && (
-        <p className="hint">{cellar.bottles.some((b) => b.wine_id === null) ? t.whereHintKnown : t.whereHint}</p>
+        <p className="hint">{cellar.bottles.some(isUnknown) ? t.whereHintKnown : t.whereHint}</p>
       )}
       <SlotPicker
         cellar={cellar}

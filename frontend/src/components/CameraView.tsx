@@ -54,7 +54,7 @@ export function CameraView({
     const wines = new Map(cellar.wines.map((w) => [w.id, w]));
     return cellar.bottles.flatMap((bottle) => {
       const wine = wines.get(bottle.wine_id ?? -1);
-      if (!wine || bottle.opened_at || bottle.rack_id === null) return [];
+      if (!wine || bottle.opened_at || bottle.empty || bottle.rack_id === null) return [];
       const wanted = show === "chosen" ? chosen.includes(bottle.id) : wine.status === "drink_soon";
       return wanted ? [{ bottle, wine }] : [];
     }).slice(0, MAX_TAGS);

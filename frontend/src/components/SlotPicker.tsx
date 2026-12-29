@@ -38,7 +38,7 @@ export function SlotPicker({
         .filter((b) => b.rack_id === rackId && !b.opened_at)
         .map((b) => [
           `${b.row}:${b.col}`,
-          { colour: colours.get(b.wine_id ?? -1) ?? "unknown", capsule: b.look.capsule ?? b.look.glass },
+          { colour: colours.get(b.wine_id ?? -1) ?? "unknown", capsule: b.look.capsule ?? b.look.glass, empty: b.empty },
         ]),
     );
   }, [cellar, rackId]);
@@ -66,9 +66,9 @@ export function SlotPicker({
     onPointerUp: () => {
       if (area)
         onArea?.(
-          [...taken].flatMap(([key, { colour }]) => {
+          [...taken].flatMap(([key, { colour, empty }]) => {
             const [row, col] = key.split(":").map(Number);
-            return colour === "unknown" && within(row, col) ? [{ rack_id: rack.id, row, col }] : [];
+            return colour === "unknown" && !empty && within(row, col) ? [{ rack_id: rack.id, row, col }] : [];
           }),
         );
       setArea(null);
@@ -113,7 +113,7 @@ export function SlotPicker({
               const here = taken.get(`${row}:${col}`);
               const unknown = here?.colour === "unknown";
               const style = unknown && here.capsule ? ({ "--wine": here.capsule } as CSSProperties) : undefined;
-              const kind = here ? `wine-${here.colour}` : card ? "card" : "";
+              const kind = here ? `wine-${here.colour}${here.empty ? " is-empty" : ""}` : card ? "card" : "";
               return (
                 <button
                   key={col}
