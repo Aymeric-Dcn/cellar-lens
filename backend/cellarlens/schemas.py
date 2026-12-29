@@ -76,6 +76,24 @@ class WineIn(BaseModel):
     ai_ageing: tuple[int, int] | None = None
 
 
+Corner = Annotated[list[float], Field(min_length=2, max_length=2)]
+Quad = Annotated[list[Corner], Field(min_length=4, max_length=4)]
+
+
+class LabelPicture(BaseModel):
+    """The label cut out of a photo, to stick on the bottle."""
+
+    photo_id: int
+    # Changes with the cut, so browsers can cache it for good.
+    version: str
+    quad: Quad
+
+
+class CropIn(BaseModel):
+    # Null asks the AI to find the label.
+    quad: Quad | None = None
+
+
 class WineOut(FromORM):
     id: int
     producer: str
@@ -101,6 +119,8 @@ class WineOut(FromORM):
     value_sources: list[dict[str, str]]
     worth: float | None
     photo_ids: list[int]
+    label: LabelPicture | None
+    not_same: list[int]
 
 
 class Slot(BaseModel):
@@ -206,6 +226,8 @@ class LabelOut(BaseModel):
     window_source: str
     style: Style
     confidence: Literal["low", "medium", "high"]
+    # Where the label is in the first photo.
+    quad: Quad | None
 
 
 class RecommendIn(BaseModel):
@@ -213,6 +235,15 @@ class RecommendIn(BaseModel):
     colours: list[Colour] = Field(default_factory=list)
     max_price: float | None = Field(None, ge=0)
     occasion: Occasion = "everyday"
+
+
+class OtherWine(BaseModel):
+    other_id: int
+
+
+class ComparisonOut(BaseModel):
+    same: bool
+    reason: str
 
 
 class SuggestionOut(BaseModel):

@@ -72,6 +72,8 @@ class Wine(Base):
     value_high: Mapped[float | None]
     value_at: Mapped[datetime | None]
     value_sources: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
+    # Look-alikes someone said are other wines, so nobody is asked twice.
+    not_same: Mapped[list[int]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(default=now)
 
     bottles: Mapped[list["Bottle"]] = relationship(
@@ -139,10 +141,18 @@ class Photo(Base):
     wine_id: Mapped[int | None] = mapped_column(ForeignKey("wines.id", ondelete="CASCADE"))
     bottle_id: Mapped[int | None] = mapped_column(ForeignKey("bottles.id", ondelete="CASCADE"))
     filename: Mapped[str] = mapped_column(String(64))
+    # Corners of the label in the photo, from 0 to 1, clockwise from its top left,
+    # and the label itself, cut out and straightened.
+    quad: Mapped[list[list[float]] | None] = mapped_column(JSON)
+    label_file: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(default=now)
 
     wine: Mapped[Wine | None] = relationship(back_populates="photos")
     bottle: Mapped[Bottle | None] = relationship(back_populates="photos")
+
+    @property
+    def files(self) -> list[str]:
+        return [name for name in (self.filename, self.label_file) if name]
 
 
 class Room(Base):
