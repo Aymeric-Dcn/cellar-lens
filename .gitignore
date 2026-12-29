@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+data/
+!backend/cellarlens/sommelier/data/
+.env
+.DS_Store
