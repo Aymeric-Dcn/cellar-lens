@@ -82,6 +82,37 @@ Then use "Add to Home Screen". Do not expose port 8000 to the internet.
 
 Two visible markers are enough. Without markers, freeze the picture and drag its four corners.
 
+### Starting from a full cellar
+
+Nobody wants to type in 300 bottles before seeing anything. Draw the racks as text, one character
+per place, and import them: the bottles appear in 3D right away, marked "to identify". Then
+photograph one label and tap every bottle of that wine in one go.
+
+```json
+{
+  "room": { "width": 1.3, "depth": 2.4, "height": 2.1, "surfaces": { "floor": "floor.jpg" } },
+  "legend": { "K": { "capsule": "#24252b" }, "z": { "glass": "#10160f", "flipped": true } },
+  "racks": [
+    { "name": "Left wall", "material": "terracotta", "x": -0.6, "z": 1.2, "rotation": 90,
+      "map": ["KK..K",
+              "K  .z"] }
+  ]
+}
+```
+
+A space is a niche, a dot an empty slot, a letter a bottle that looks like its entry in `legend`.
+`room` is optional; its pictures (`floor`, `ceiling`, `terracotta`) dress the 3D view.
+
+```sh
+docker compose cp my-cellar app:/tmp/my-cellar
+docker compose exec app python -m cellarlens.importer /tmp/my-cellar/cellar.json
+```
+
+Keep that folder out of a public repository: it shows what you own and where.
+
+When racks touch each other there is no room for markers beside them. Choose "In four empty slots"
+in the rack settings, and the markers are printed as cards that cover four free holes.
+
 ## How the camera view works
 
 The front of a rack is a plane, so a 3x3 homography maps millimetres on the rack to pixels. Each
