@@ -104,8 +104,8 @@ Two visible markers are enough. Without markers, freeze the picture and drag its
 Nobody wants to type in 300 bottles before seeing anything. Draw the racks as text, one character
 per place, and import them: the bottles appear in 3D right away, marked "to identify". Then
 photograph one label for a whole group: the app finds the neighbouring bottles with the same capsule, you add
-or remove some by tapping or dragging a square, and it moves on to the next group. When the shape is odd, tap "Select" in the 3D view
-and circle the bottles with a finger.
+or remove some by tapping or dragging a square, and it moves on to the next group. When the shape is odd, use "Register mode" in
+the 3D view: bottles without a label are ringed, the camera stays still, and you tap or circle them.
 
 ```json
 {
