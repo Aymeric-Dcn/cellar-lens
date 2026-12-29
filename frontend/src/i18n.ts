@@ -81,6 +81,7 @@ const en = {
   finest: "Finest bottles", oldest: "Oldest vintages", byColour: "By colour",
   urgent: (n: number, v: string) => `${n} bottles are at or past their last good years, worth about ${v}.`,
   errNoPrice: "No reliable price found for this wine.",
+  plan: "Cellar plan", planHint: "Seen from above, with the entrance at the bottom. Tap where you want to go.", noBottle: "empty", goTo: (name: string) => `Go to ${name}`,
   editShort: "Edit", overview: "Whole cellar", rackCount: (n: number, free: number) => `${n} bottles, ${free} free`,
   language: "Language",
   // To identify, real cellars
@@ -262,6 +263,7 @@ const fr: Dictionary = {
   finest: "Les plus belles bouteilles", oldest: "Les plus vieux millésimes", byColour: "Par couleur",
   urgent: (n, v) => `${n} bouteilles arrivent au bout de leurs bonnes années ou les ont dépassées. Elles valent environ ${v}.`,
   errNoPrice: "Pas de prix fiable trouvé pour ce vin.",
+  plan: "Plan de la cave", planHint: "Vu de dessus, l'entrée est en bas. Touchez l'endroit où aller.", noBottle: "vide", goTo: (name) => `Aller à ${name}`,
   editShort: "Modifier", overview: "Tout voir", rackCount: (n, free) => `${n} bouteilles, ${free} libres`,
   language: "Langue",
   view: "Vue", viewReal: "Scan", viewModel: "Modèle",

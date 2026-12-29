@@ -269,8 +269,23 @@ button.bar { min-height: 36px; }
 .pick-card > div { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 0.4rem; }
 .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lasso polygon { fill: #f2d23a22; stroke: var(--sulphur); stroke-width: 3; stroke-linejoin: round; }
+.facing-card { padding: 0.4rem; display: grid; grid-template-columns: 52px 1fr 52px; text-align: center; }
+.facing-card p { grid-column: 2; grid-row: 1; }
+.facing-card .arrow { min-height: 48px; padding: 0; border: 0; background: var(--ink); color: var(--plaster); }
+.facing-card > div { grid-column: 1 / -1; display: flex; gap: 0.4rem; }
+.facing-card > div button { flex: 1 1 auto; }
+.plan { display: block; width: 100%; height: 46vh; touch-action: manipulation; }
+.plan g { cursor: pointer; }
+.plan polygon { fill: var(--lees); }
+.plan .bare { fill: #fff; stroke: var(--ink-soft); stroke-width: 0.012; }
+.plan .here polygon { stroke: var(--sulphur); stroke-width: 0.045; }
+.plan text { fill: #fff; font-size: 0.12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+.plan-list { display: grid; }
+.plan-row { width: 100%; padding: 0; border: 0; border-bottom: 1px solid var(--stone); border-radius: 0; justify-content: space-between; gap: 1rem; text-align: left; }
+.plan-row.inner { padding-left: 1.1rem; font-weight: 400; }
+.plan-row[aria-pressed="true"] span { text-decoration: underline 3px var(--sulphur); text-underline-offset: 4px; }
 .racks-bar .pick { background: var(--sulphur); border-color: var(--sulphur); color: var(--ink); }
-.racks-bar { padding: 0 1rem; display: flex; gap: 0.5rem; overflow-x: auto; }
+.racks-bar { padding: 0 1rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .racks-bar button { flex: none; color: #fff; border-color: #fff6; background: #26302ccc; font-weight: 500; }
 .notice { position: absolute; inset: 6rem 1rem auto; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }
 .welcome { position: absolute; inset: auto 1rem 1.5rem; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }

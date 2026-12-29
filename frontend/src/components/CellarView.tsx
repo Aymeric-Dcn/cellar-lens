@@ -3,8 +3,10 @@ import { useI18n } from "../i18n";
 import { isUnknown, similarNeighbours } from "../lib/groups";
 import type { Pick } from "../lib/guide";
 import { CellarScene, type Spot } from "../scene/CellarScene";
+import { neighbours, zonesOf } from "../lib/zones";
 import type { Cellar, Rack, Slot } from "../types";
-import { DishBar, GuideCard, NameTags } from "./Guide";
+import { Arrow, DishBar, GuideCard, NameTags } from "./Guide";
+import { PlanSheet } from "./PlanSheet";
 import { Choices } from "./ui";
 
 /** Screen height hidden by the card with the arrows. */
@@ -162,6 +164,11 @@ export function CellarView({
   /** Look-alikes around a first bottle, offered but never added on their own. */
   const first = picked?.size === 1 ? all.find((b) => picked.has(b.id)) : undefined;
   const similar = first ? similarNeighbours(all, first).slice(1).map((b) => b.id) : [];
+  const [plan, setPlan] = useState(false);
+  const zones = useMemo(() => zonesOf(cellar.racks), [cellar.racks]);
+  const beside = facing === null ? null : neighbours(zones, facing);
+  const counts = new Map<number, number>();
+  for (const b of all) if (b.rack_id !== null) counts.set(b.rack_id, (counts.get(b.rack_id) ?? 0) + 1);
   const held = all.filter((b) => b.rack_id === facing).length;
   const soonCount = inside.filter((b) => b.wine_id !== null && soon.includes(b.wine_id)).length;
   const faded = new Set(cellar.wines.filter((w) => w.status === "past").map((w) => w.id));
@@ -273,26 +280,45 @@ export function CellarView({
                 </div>
               )}
               {rack && !picked && (
-                <div className="rack-card">
+                <div className="rack-card facing-card">
+                  {beside && <button className="arrow" aria-label={t.goTo(beside[0].name)} onClick={() => onFace(beside[0].id)}><Arrow back /></button>}
                   <p>
                     <strong>{rack.name}</strong>
                     <span>{t.rackCount(held, rack.rows * rack.cols - rack.missing.length - held)}</span>
                   </p>
-                  <button onClick={() => onEditRack(rack)}>{t.editShort}</button>
-                  <button onClick={() => onFace(null)}>{t.overview}</button>
+                  {beside && <button className="arrow" aria-label={t.goTo(beside[1].name)} onClick={() => onFace(beside[1].id)}><Arrow /></button>}
+                  <div>
+                    <button onClick={() => setPlan(true)}>{t.plan}</button>
+                    <button onClick={() => onEditRack(rack)}>{t.editShort}</button>
+                    <button onClick={() => onFace(null)}>{t.overview}</button>
+                  </div>
                 </div>
               )}
               <div className="racks-bar">
+                {(!rack || picked) && <button className="plan-open" onClick={() => setPlan(true)}>{t.plan}</button>}
                 {!picked && unknown > 0 && <button className="pick" onClick={() => onPick(new Set())}>{t.pick}</button>}
                 {!picked && pastCount > 0 && <button onClick={onShowPast}>{t.pastCount(pastCount)}</button>}
-                {cellar.racks.map((r) => (
-                  <button key={r.id} aria-pressed={r.id === facing} onClick={() => onFace(r.id === facing ? null : r.id)}>
-                    {r.name}
-                  </button>
-                ))}
-                {!picked && <button onClick={onAddRack}>{t.addRack}</button>}
               </div>
             </div>
+            {plan && (
+              <PlanSheet
+                places={places}
+                place={shown}
+                onPlace={onPlace}
+                zones={zones}
+                counts={counts}
+                facing={facing}
+                onGo={(id) => {
+                  setPlan(false);
+                  onFace(id);
+                }}
+                onAdd={() => {
+                  setPlan(false);
+                  onAddRack();
+                }}
+                onClose={() => setPlan(false)}
+              />
+            )}
           </>
         )
       )}
