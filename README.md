@@ -14,6 +14,8 @@ the right bottles light up.
 
 - **Inventory.** A vision model reads the label, you check it, then tap the slot. Each bottle
   keeps a photo of its label and of its spot.
+- **Real labels in 3D.** The label is cut out of its photo, straightened, and stuck on the bottle.
+  You can move the four corners by hand.
 - **Drink in time.** Every wine gets a drinking window, from 196 built-in appellations, the AI's
   estimate, or your own years. Bottles reaching the end of theirs stand out.
 - **Choose.** Give a dish (English or French), a colour, a budget and an occasion. On an ordinary
@@ -21,6 +23,8 @@ the right bottles light up.
 - **Find.** Rings and name tags drawn live over the real rack. Tap any bottle to identify it.
 - **Know what it is worth.** Claude looks up today's shop price of a wine, with its sources, and
   the app adds up the cellar and lists the finest and oldest bottles.
+- **No duplicates.** Look-alike entries are shown side by side, compared from their photos, and
+  merged with one tap. Labels can be read again to check every entry.
 - **Keep the empties.** A bottle kept as a souvenir stays in its place in 3D without being counted.
 - **Anywhere.** Shared between phones, installable, and readable offline inside the cellar.
 
@@ -60,7 +64,8 @@ PYTHONPATH=backend uvicorn cellarlens.main:create_app --factory --port 8000
 
 The interface is in English or French: it follows the browser, and the Bottles tab has a switch.
 
-Price lookups need Claude, since they search the web: a few cents per wine, and only when you ask.
+Price lookups need Claude, since they search the web: a few cents per wine. A new wine is looked up
+on its own, which also fills in its grapes and region. For older entries there is one button.
 They are rough retail estimates, not an appraisal.
 
 The AI only reads labels, looks up prices and describes dishes missing from the built-in list. It never picks the
