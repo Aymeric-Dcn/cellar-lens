@@ -61,7 +61,13 @@ export interface Wine extends Omit<WineIn, "window" | "ai_ageing">, Years {
   /** Today's value if known, else the price paid. */
   worth: number | null;
   photo_ids: number[];
+  /** The label cut out of its photo. */
+  /** Look-alikes already told apart. */
+  not_same: number[];
+  label: { photo_id: number; version: string; quad: Quad } | null;
 }
+/** Corners of a label in its photo, from 0 to 1, clockwise from its top left. */
+export type Quad = [number, number][];
 
 export interface Slot {
   rack_id: number;
@@ -111,6 +117,7 @@ export interface LabelDraft {
   window_source: string;
   style: string;
   confidence: "low" | "medium" | "high";
+  quad: Quad | null;
 }
 
 export interface RecommendIn {

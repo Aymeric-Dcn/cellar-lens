@@ -12,7 +12,7 @@ import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
 import {
   BOTTLE_LENGTH, BOTTLE_RADIUS, CABINET_DEPTH, CAPSULE, capsuleGeometry, CLAY_DEPTH, clayGeometry, demijohnGeometry, GLASS,
   glassGeometry, labelGeometry,
-  labelTexture, RACK_DEPTH,
+  labelTexture, pastedLabel, RACK_DEPTH,
 } from "./models";
 
 const BOARD = 0.012;
@@ -162,7 +162,7 @@ export class CellarScene {
       cellar.racks,
       cellar.room,
       cellar.bottles.map((b) => [b.id, b.rack_id, b.row, b.col, b.opened_at, b.wine_id]),
-      cellar.wines.map((w) => [w.id, w.colour]),
+      cellar.wines.map((w) => [w.id, w.colour, w.label?.version]),
     ]);
     this.cellar = cellar;
     if (key === this.cellarKey) return;
@@ -385,8 +385,27 @@ export class CellarScene {
     this.bodies = this.instances(this.glass, shiny(0.18), matrices);
     this.capsules = this.instances(this.capsule, shiny(0.45), matrices);
     this.bodies.userData.ownMaterial = this.capsules.userData.ownMaterial = true;
+    this.stickLabels();
     this.content.add(boardMesh, this.slotPlates, this.bodies, this.capsules);
     this.paint();
+  }
+
+  /** Standing bottles show their label to the room. The others only once pulled out. */
+  private stickLabels() {
+    const { content } = this;
+    for (const { bottle, wine, matrix, standing } of this.placed) {
+      if (!standing || !wine?.label) continue;
+      const map = pastedLabel(api.labelUrl(wine.label), (picture, ratio) => {
+        if (this.content !== content) return picture.dispose();
+        const paper = new THREE.Mesh(
+          labelGeometry(ratio), new THREE.MeshStandardMaterial({ map, roughness: 0.8 }),
+        );
+        paper.applyMatrix4(matrix);
+        paper.userData = { own: true, rackId: bottle.rack_id, bottleId: bottle.id };
+        content.add(paper);
+        this.paint();
+      });
+    }
   }
 
   private instances(
@@ -621,8 +640,9 @@ export class CellarScene {
     this.blocked = hidden;
     const targets: THREE.Object3D[] = [this.bodies, this.capsules, this.slotPlates!];
     for (const child of this.content.children) {
-      const { rackId, decor } = child.userData;
-      const away = hidden.has(rackId) || (decor && !!this.facing);
+      const { rackId, decor, bottleId } = child.userData;
+      const out = bottleId !== undefined && this.pulled?.id === bottleId;
+      const away = out || hidden.has(rackId) || (decor && !!this.facing);
       child.visible = targets.includes(child) || (!scanned && !away);
     }
     for (const mesh of [this.bodies, this.capsules]) {
@@ -679,10 +699,7 @@ export class CellarScene {
   private pull(placed: Placed, focus: Focus) {
     const { stand, forward } = this.inFront(focus);
     const { bottle, wine, matrix } = placed;
-    const photo = wine?.photo_ids[0];
-    const texture = labelTexture(
-      wine, photo === undefined ? null : api.photoUrl(photo), () => this.invalidate(),
-    );
+    const texture = labelTexture(wine);
     const materials = [
       new THREE.MeshStandardMaterial({ color: glassOf(bottle, wine), roughness: 0.15 }),
       new THREE.MeshStandardMaterial({ color: capsuleOf(bottle, wine), roughness: 0.4 }),
@@ -692,8 +709,18 @@ export class CellarScene {
     group.add(
       new THREE.Mesh(this.glass, materials[0]),
       new THREE.Mesh(this.capsule, materials[1]),
-      new THREE.Mesh(this.label, materials[2]),
     );
+    const paper = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(this.label, materials[2]);
+    group.add(paper);
+    let pasted: THREE.Texture | undefined;
+    if (wine?.label)
+      pasted = pastedLabel(api.labelUrl(wine.label), (picture, ratio) => {
+        if (this.pulled?.group !== group) return picture.dispose();
+        paper.geometry = labelGeometry(ratio);
+        materials[2].map = picture;
+        materials[2].needsUpdate = true;
+        this.invalidate();
+      });
     const from = { position: new THREE.Vector3(), turn: new THREE.Quaternion() };
     matrix.decompose(from.position, from.turn, new THREE.Vector3());
     // First straight out of the slot, then upright with its label to the camera.
@@ -713,6 +740,8 @@ export class CellarScene {
       stop: () => {
         stop();
         texture.dispose();
+        pasted?.dispose();
+        if (paper.geometry !== this.label) paper.geometry.dispose();
         materials.forEach((m) => m.dispose());
       },
     };

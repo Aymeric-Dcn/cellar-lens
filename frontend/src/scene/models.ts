@@ -73,22 +73,35 @@ export const demijohnGeometry = () =>
     36,
   );
 
-/** The label wraps the front third of the bottle. */
-const LABEL_ANGLE = 2.1;
-const LABEL_HEIGHT = 0.095;
-export const labelGeometry = () => {
+/** Room for a label on the straight part of the bottle, and how far it can wrap around. */
+const LABEL_HEIGHT = 0.12;
+const LABEL_WIDTH = BOTTLE_RADIUS * 2.7;
+const PLAIN_RATIO = 0.82;
+
+/** `ratio` is the width of the label over its height: a real one keeps its proportions. */
+export const labelGeometry = (ratio = PLAIN_RATIO) => {
+  const width = Math.min(LABEL_WIDTH, LABEL_HEIGHT * ratio);
+  const angle = width / BOTTLE_RADIUS;
   const geometry = new THREE.CylinderGeometry(
-    BOTTLE_RADIUS + 0.0006, BOTTLE_RADIUS + 0.0006, LABEL_HEIGHT, 32, 1, true,
-    -LABEL_ANGLE / 2, LABEL_ANGLE,
+    BOTTLE_RADIUS + 0.0006, BOTTLE_RADIUS + 0.0006, width / ratio, 32, 1, true, -angle / 2, angle,
   );
-  geometry.translate(0, 0.095, 0);
-  return geometry;
+  return geometry.translate(0, 0.1, 0);
 };
+
+/** A real label, cut out of its photo. Its shape is only known once loaded. */
+export function pastedLabel(url: string, onLoad: (texture: THREE.Texture, ratio: number) => void) {
+  return new THREE.TextureLoader().load(url, (texture) => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    const { width, height } = texture.image as HTMLImageElement;
+    onLoad(texture, width / height);
+  });
+}
 
 const LABEL_PX = { width: 420, height: 512 };
 
-/** A plain label with the wine's name, replaced by the real photo when there is one. */
-export function labelTexture(wine: Wine | undefined, photoUrl: string | null, onLoad: () => void) {
+/** A plain label with the wine's name, for wines without a photo of theirs. */
+export function labelTexture(wine: Wine | undefined) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, LABEL_PX);
   const g = canvas.getContext("2d")!;
@@ -110,17 +123,6 @@ export function labelTexture(wine: Wine | undefined, photoUrl: string | null, on
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
-  if (photoUrl) {
-    const image = new Image();
-    image.onload = () => {
-      const scale = Math.max(width / image.width, height / image.height);
-      const [w, h] = [image.width * scale, image.height * scale];
-      g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
-      texture.needsUpdate = true;
-      onLoad();
-    };
-    image.src = photoUrl;
-  }
   return texture;
 }
 

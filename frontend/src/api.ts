@@ -2,6 +2,7 @@ import type {
   Bottle,
   Cellar,
   LabelDraft,
+  Quad,
   Rack,
   RackIn,
   Recommendation,
@@ -65,6 +66,12 @@ export const api = {
   updateWine: (id: number, wine: WineIn) => call<Wine>("PUT", `/wines/${id}`, wine),
   deleteWine: (id: number) => call<void>("DELETE", `/wines/${id}`),
 
+  mergeWines: (id: number, other_id: number) => call<Wine>("POST", `/wines/${id}/merge`, { other_id }),
+  tellApart: (id: number, other_id: number) => call<Wine>("POST", `/wines/${id}/different`, { other_id }),
+  compareWines: (id: number, other_id: number) =>
+    call<{ same: boolean; reason: string }>("POST", `/wines/${id}/compare`, { other_id }),
+  rereadWine: (id: number) => call<LabelDraft>("POST", `/wines/${id}/reread`),
+
   addBottles: (wine_id: number, slots: Slot[], unplaced: number) =>
     call<Bottle[]>("POST", "/bottles", { wine_id, slots, unplaced }),
   moveBottle: (id: number, slot: Slot | null) =>
@@ -84,12 +91,16 @@ export const api = {
     for (const photo of photos) form.append("files", photo, "label.jpg");
     return call<LabelDraft>("POST", "/labels/read", form);
   },
-  addPhoto: (owner: { wine_id: number } | { bottle_id: number }, photo: Blob) => {
+  addPhoto: (owner: { wine_id: number } | { bottle_id: number }, photo: Blob, quad?: Quad | null) => {
     const form = new FormData();
     form.append("file", photo, "photo.jpg");
     for (const [key, value] of Object.entries(owner)) form.append(key, String(value));
+    if (quad) form.append("quad", JSON.stringify(quad));
     return call<{ id: number }>("POST", "/photos", form);
   },
+  /** Without corners, the AI looks for the label. */
+  cutLabel: (id: number, quad: Quad | null) => call<Wine>("PUT", `/photos/${id}/label`, { quad }),
+  labelUrl: ({ photo_id, version }: NonNullable<Wine["label"]>) => `/api/photos/${photo_id}/label?v=${version}`,
   deletePhoto: (id: number) => call<void>("DELETE", `/photos/${id}`),
   surfaceUrl: (name: string, version: string) => `/api/room/${name}?v=${version}`,
   scanUrl: (version: string) => `/api/room/scan?v=${version}`,
