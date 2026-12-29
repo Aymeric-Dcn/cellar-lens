@@ -16,6 +16,7 @@ which works in Docker without copying it in first:
     docker compose exec -T app python -m cellarlens.importer --add - < my-cellar.json
 """
 
+import base64
 import json
 import sys
 from collections import defaultdict
@@ -44,7 +45,7 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
 
     added = 0
     known = {rack["name"] for rack in send("GET", "/cellar")["racks"]}
-    for drawn in plan["racks"]:
+    for drawn in plan.get("racks", []):
         if drawn["name"] in known:
             continue
         rows = drawn["map"]
@@ -73,10 +74,35 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
                 wine_id = send("POST", "/wines", json=wine)["id"]
                 send("POST", "/bottles", json={"wine_id": wine_id, "slots": places})
             added += len(places)
+    if labels := plan.get("labels"):
+        stick_labels(client, labels)
     # Last, so that the bottles above count as already visible in the scan.
     if scan := plan.get("room", {}).get("scan"):
         send("PUT", "/room/scan", files={"file": (scan, (folder / scan).read_bytes())})
     return added
+
+
+def stick_labels(client: TestClient, labels: list[dict]) -> None:
+    """Give wines without a photo theirs. The picture is base64, so one file holds everything."""
+
+    def key(wine: dict) -> tuple:
+        return tuple(wine.get(k) for k in ("producer", "name", "vintage"))
+
+    waiting = {
+        key(w): w["id"] for w in client.get("/api/cellar").json()["wines"] if not w["photo_ids"]
+    }
+    stuck = 0
+    for label in labels:
+        wine_id = waiting.pop(key(label), None)
+        if wine_id is None:
+            continue
+        picture = base64.b64decode(label["image"])
+        data = {"wine_id": wine_id, "quad": json.dumps(label["quad"])}
+        answer = client.post("/api/photos", files={"file": ("l.jpg", picture)}, data=data)
+        if answer.is_error:
+            raise SystemExit(answer.text)
+        stuck += 1
+    print(f"Added {stuck} labels.")
 
 
 def main() -> None:
