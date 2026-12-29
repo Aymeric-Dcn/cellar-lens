@@ -6,7 +6,19 @@ import json
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from .base import DISH_PROMPT, LABEL_PROMPT, AIError, DishStyles, LabelReading, Value
+from .base import (
+    COMPARE_PROMPT,
+    DISH_PROMPT,
+    LABEL_PROMPT,
+    PLACE_PROMPT,
+    AIError,
+    Comparison,
+    DishStyles,
+    LabelPlace,
+    LabelReading,
+    Value,
+    to_quad,
+)
 
 
 class OllamaProvider:
@@ -21,6 +33,14 @@ class OllamaProvider:
     def read_label(self, photos: list[bytes]) -> LabelReading:
         images = [base64.b64encode(photo).decode() for photo in photos]
         return self._ask(LABEL_PROMPT, LabelReading, images)
+
+    def compare(self, photos: list[bytes], first: str, second: str) -> Comparison:
+        images = [base64.b64encode(photo).decode() for photo in photos]
+        return self._ask(COMPARE_PROMPT.format(first=first, second=second), Comparison, images)
+
+    def find_label(self, photo: bytes) -> list[list[float]] | None:
+        images = [base64.b64encode(photo).decode()]
+        return to_quad(self._ask(PLACE_PROMPT, LabelPlace, images).corners)
 
     def describe_dish(self, dish: str) -> DishStyles:
         return self._ask(DISH_PROMPT.format(dish=dish), DishStyles)

@@ -6,15 +6,20 @@ import anthropic
 from pydantic import BaseModel, ValidationError
 
 from .base import (
+    COMPARE_PROMPT,
     DISH_PROMPT,
     LABEL_PROMPT,
+    PLACE_PROMPT,
     PRICE_READ_PROMPT,
     PRICE_SEARCH_PROMPT,
     AIError,
+    Comparison,
     DishStyles,
+    LabelPlace,
     LabelReading,
     PriceReading,
     Value,
+    to_quad,
 )
 
 WEB_SEARCH = {
@@ -26,6 +31,14 @@ WEB_SEARCH = {
 MAX_PAUSES = 3
 
 
+def _picture(photo: bytes) -> dict:
+    data = base64.standard_b64encode(photo).decode()
+    return {
+        "type": "image",
+        "source": {"type": "base64", "media_type": "image/jpeg", "data": data},
+    }
+
+
 class AnthropicProvider:
     name = "anthropic"
     can_value = True
@@ -35,18 +48,16 @@ class AnthropicProvider:
         self.client = client or anthropic.Anthropic(api_key=api_key, timeout=60, max_retries=2)
 
     def read_label(self, photos: list[bytes]) -> LabelReading:
-        content = [
-            {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": "image/jpeg",
-                    "data": base64.standard_b64encode(photo).decode(),
-                },
-            }
-            for photo in photos
-        ]
+        content = [_picture(photo) for photo in photos]
         return self._ask([*content, {"type": "text", "text": LABEL_PROMPT}], LabelReading)
+
+    def compare(self, photos: list[bytes], first: str, second: str) -> Comparison:
+        text = COMPARE_PROMPT.format(first=first, second=second)
+        return self._ask([*map(_picture, photos), {"type": "text", "text": text}], Comparison)
+
+    def find_label(self, photo: bytes) -> list[list[float]] | None:
+        content = [_picture(photo), {"type": "text", "text": PLACE_PROMPT}]
+        return to_quad(self._ask(content, LabelPlace).corners)
 
     def describe_dish(self, dish: str) -> DishStyles:
         return self._ask([{"type": "text", "text": DISH_PROMPT.format(dish=dish)}], DishStyles)
@@ -58,7 +69,8 @@ class AnthropicProvider:
             return None
         prompt = PRICE_READ_PROMPT.format(wine=wine, notes=notes)
         reading = self._ask([{"type": "text", "text": prompt}], PriceReading)
-        return Value(reading.low, reading.high, sources) if reading.found else None
+        low, high = (reading.low, reading.high) if reading.found else (None, None)
+        return Value(low, high, sources, reading.grapes, reading.region, reading.country)
 
     def _search(self, question: str) -> tuple[str, list[dict[str, str]]]:
         messages = [{"role": "user", "content": question}]
