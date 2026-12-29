@@ -22,6 +22,7 @@ class FakeAI:
             appellation="Bandol",
             region="Provence",
             country="France",
+            town="83330 Le Castellet",
             vintage=2019,
             colour="red",
             grapes=["Mourvèdre"],

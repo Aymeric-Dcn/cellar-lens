@@ -19,6 +19,7 @@ LABEL = {
     "appellation": "Bandol",
     "region": "Provence",
     "country": "France",
+    "town": "Le Castellet",
     "vintage": 2019,
     "colour": "red",
     "grapes": ["Mourvèdre"],

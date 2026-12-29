@@ -82,7 +82,9 @@ class AnthropicProvider:
         prompt = PRICE_READ_PROMPT.format(wine=wine, notes=notes)
         reading = self._ask([{"type": "text", "text": prompt}], PriceReading)
         low, high = (reading.low, reading.high) if reading.found else (None, None)
-        return Value(low, high, sources[:4], reading.grapes, reading.region, reading.country)
+        return Value(
+            low, high, sources[:4], reading.grapes, reading.region, reading.country, reading.town
+        )
 
     def discover(
         self, wine: str, details: str, owned: list[str]

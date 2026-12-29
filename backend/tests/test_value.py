@@ -84,7 +84,12 @@ def test_claude_searches_resumes_and_cites():
         }
 
     reading = {"found": True, "low": 85, "high": 95}
-    reading |= {"grapes": ["Mourvèdre"], "region": "Provence", "country": "France"}
+    reading |= {
+        "grapes": ["Mourvèdre"],
+        "region": "Provence",
+        "country": "France",
+        "town": "Bandol",
+    }
     answers = [
         ("pause_turn", [text("Looking. ")]),
         ("end_turn", [text("90 euros", [page("https://shop.fr/a"), page("http://plain.fr")])]),

@@ -78,6 +78,8 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
         stick_labels(client, labels)
     if values := plan.get("values"):
         set_values(client, values)
+    if towns := plan.get("towns"):
+        print(f"Placed {len(send('POST', '/wines/towns', json={'towns': towns}))} wines.")
     # Last, so that the bottles above count as already visible in the scan.
     if scan := plan.get("room", {}).get("scan"):
         send("PUT", "/room/scan", files={"file": (scan, (folder / scan).read_bytes())})

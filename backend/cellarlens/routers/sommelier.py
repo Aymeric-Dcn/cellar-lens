@@ -109,6 +109,7 @@ def _read(ai: AIProvider, photos: list[bytes]) -> LabelOut:
         appellation=reading.appellation[:160],
         region=reading.region[:120],
         country=reading.country[:80],
+        town=reading.town[:80],
         vintage=vintage,
         # Rosé champagne is a champagne first: models hesitate, and it would be entered twice.
         colour="sparkling"

@@ -23,6 +23,10 @@ class LabelReading(BaseModel):
     appellation: str = Field(description="Official appellation, e.g. 'Saint-Émilion Grand Cru'")
     region: str
     country: str
+    town: str = Field(
+        description="Town of the estate as printed, with its postcode if there is one, e.g. '33210 "
+        "Fargues' in 'mis en bouteille au château, 33210 Fargues'. Empty if no town is printed"
+    )
     vintage: int | None = Field(description="Harvest year printed on the label, null if absent")
     colour: Colour
     grapes: list[str] = Field(
@@ -85,6 +89,9 @@ class PriceReading(BaseModel):
     grapes: list[str] = Field(description="Grapes of this wine, main one first. Empty if unknown")
     region: str = Field(description="Wine region, e.g. Bordeaux. Empty if unknown")
     country: str = Field(description="Country, in French. Empty if unknown")
+    town: str = Field(
+        description="Town of the estate, with its postcode if given. Empty if unknown"
+    )
 
 
 class Stage(BaseModel):
@@ -142,6 +149,7 @@ class Value:
     grapes: list[str] = field(default_factory=list)
     region: str = ""
     country: str = ""
+    town: str = ""
 
 
 PRICE_SEARCH_PROMPT = """Find what one 75 cl bottle of this wine sells for today, in euros: {wine}.
@@ -149,13 +157,14 @@ The words come from its label, and the producer may be missing: work out which w
 Look for this vintage at merchants and in auction results. If only other vintages are listed, say \
 so and give those. Convert prices in other currencies to euros, tax included. Ignore prices for \
 cases, magnums and glasses. Report each price you found with its page. \
-Also note its grapes, region and country. If nothing matches, say so: never guess."""
+Also note its grapes, region and country, and the town of the estate. \
+If nothing matches, say so: never guess."""
 
 PRICE_READ_PROMPT = """From these search notes, give the usual price range in euros for one 75 cl \
 bottle of: {wine}.
 Prices of nearby vintages count when the exact one is missing, and so do prices converted from \
 other currencies. Leave out outliers. Set found to false if the notes hold no price for this wine.
-Fill in its grapes, region and country even without a price.
+Fill in its grapes, region, country and town even without a price.
 
 Notes:
 {notes}"""

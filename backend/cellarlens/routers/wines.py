@@ -4,7 +4,8 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..models import Wine, now
-from ..schemas import OtherWine, WineIn, WineOut
+from ..schemas import OtherWine, TownsIn, WineIn, WineOut
+from ..sommelier.text import normalise
 from ..sommelier.window import DEFAULT_STYLE, Style, Window, estimate, find_for_wine
 from ..views import wine_out
 
@@ -71,8 +72,10 @@ def _apply(wine: Wine, body: WineIn) -> None:
         # The value found belonged to another wine.
         wine.value_low = wine.value_high = wine.value_at = None
         wine.value_sources = []
-    for key, value in body.model_dump(exclude={"style", "window", "ai_ageing"}).items():
+    for key, value in body.model_dump(exclude={"style", "window", "ai_ageing", "town"}).items():
         setattr(wine, key, value)
+    if body.town is not None:
+        wine.town = body.town.strip()
     wine.style = style
     wine.drink_from, wine.peak_from = window.drink_from, window.peak_from
     wine.peak_to, wine.drink_to = window.peak_to, window.drink_to
@@ -96,6 +99,19 @@ def update_wine(wine_id: int, body: WineIn, session: Session = Depends(get_sessi
     return wine_out(wine)
 
 
+@router.post("/towns", response_model=list[int])
+def set_towns(body: TownsIn, session: Session = Depends(get_session)):
+    """Place estates by name. A town already there is kept. Returns the wines changed."""
+    towns = {normalise(estate): town.strip()[:80] for estate, town in body.towns.items()}
+    changed = []
+    for wine in session.scalars(select(Wine).where(Wine.town == "")):
+        if town := towns.get(normalise(wine.producer or wine.name)):
+            wine.town = town
+            changed.append(wine.id)
+    session.commit()
+    return changed
+
+
 def _pair(session: Session, wine_id: int, body: OtherWine) -> tuple[Wine, Wine]:
     if wine_id == body.other_id:
         raise HTTPException(422, "This is the same entry")
@@ -106,7 +122,16 @@ def _pair(session: Session, wine_id: int, body: OtherWine) -> tuple[Wine, Wine]:
 def merge_wines(wine_id: int, body: OtherWine, session: Session = Depends(get_session)):
     """The same wine entered twice: this entry takes over the other's bottles and photos."""
     wine, other = _pair(session, wine_id, body)
-    for key in ("producer", "appellation", "region", "country", "vintage", "grapes", "price"):
+    for key in (
+        "producer",
+        "appellation",
+        "region",
+        "country",
+        "town",
+        "vintage",
+        "grapes",
+        "price",
+    ):
         if not getattr(wine, key):
             setattr(wine, key, getattr(other, key))
     if other.notes and other.notes not in wine.notes:

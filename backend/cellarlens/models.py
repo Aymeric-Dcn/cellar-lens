@@ -55,6 +55,8 @@ class Wine(Base):
     appellation: Mapped[str] = mapped_column(String(160), default="")
     region: Mapped[str] = mapped_column(String(120), default="")
     country: Mapped[str] = mapped_column(String(80), default="")
+    # Where the estate is, to place it on the map: "Bergheim", or "Fargues (33)".
+    town: Mapped[str] = mapped_column(String(80), default="")
     vintage: Mapped[int | None]
     colour: Mapped[str] = mapped_column(String(16))
     style: Mapped[str] = mapped_column(String(24))

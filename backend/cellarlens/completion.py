@@ -39,6 +39,7 @@ def look_up(session: Session, wine: Wine, ai: AIProvider) -> bool:
     wine.grapes = wine.grapes or found.grapes[:20]
     wine.region = wine.region or found.region[:120]
     wine.country = wine.country or found.country[:80]
+    wine.town = wine.town or found.town[:80]
     good = bool(found.low and found.high and found.low <= found.high <= 1_000_000)
     if good:
         wine.value_low, wine.value_high = found.low, found.high

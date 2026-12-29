@@ -2,9 +2,10 @@
 
 from .models import Bottle, Room, Wine, now
 from .schemas import BottleOut, LabelPicture, RoomOut, WineOut
+from .sommelier.towns import find_town
 from .sommelier.window import status
 
-WINE_FIELDS = set(WineOut.model_fields) - {"status", "photo_ids", "label"}
+WINE_FIELDS = set(WineOut.model_fields) - {"status", "photo_ids", "label", "town_places"}
 BOTTLE_FIELDS = set(BottleOut.model_fields) - {"photo_ids"}
 
 
@@ -13,6 +14,7 @@ def wine_out(wine: Wine) -> WineOut:
     return WineOut(
         **{name: getattr(wine, name) for name in WINE_FIELDS},
         status=status(now().year, wine.drink_from, wine.peak_from, wine.peak_to, wine.drink_to),
+        town_places=find_town(wine.town),
         photo_ids=[photo.id for photo in wine.photos],
         label=cut
         and LabelPicture(

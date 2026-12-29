@@ -64,6 +64,8 @@ class WineIn(BaseModel):
     appellation: str = Field("", max_length=160)
     region: str = Field("", max_length=120)
     country: str = Field("", max_length=80)
+    # Left out, it stays as it was.
+    town: str | None = Field(None, max_length=80)
     vintage: int | None = Field(None, ge=1800, le=2100)
     colour: Colour
     # Both are worked out from the appellation when left out.
@@ -94,6 +96,18 @@ class CropIn(BaseModel):
     quad: Quad | None = None
 
 
+class TownPlace(BaseModel):
+    at: tuple[float, float]
+    country: str
+    area: str
+
+
+class TownsIn(BaseModel):
+    """Towns found by other means, one per estate."""
+
+    towns: dict[str, str] = Field(max_length=2000)
+
+
 class WineOut(FromORM):
     id: int
     producer: str
@@ -101,6 +115,9 @@ class WineOut(FromORM):
     appellation: str
     region: str
     country: str
+    town: str
+    # Every town of that name.
+    town_places: list[TownPlace]
     vintage: int | None
     colour: Colour
     style: Style

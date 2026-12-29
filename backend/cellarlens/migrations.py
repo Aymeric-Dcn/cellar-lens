@@ -5,7 +5,7 @@ from sqlalchemy.schema import CreateTable
 
 from .models import Base, Bottle
 
-VERSION = 6
+VERSION = 7
 
 
 def migrate(engine: Engine) -> None:
@@ -44,6 +44,9 @@ def migrate(engine: Engine) -> None:
             db.exec_driver_sql("ALTER TABLE wines ADD COLUMN not_same JSON NOT NULL DEFAULT '[]'")
             db.exec_driver_sql("ALTER TABLE photos ADD COLUMN quad JSON")
             db.exec_driver_sql("ALTER TABLE photos ADD COLUMN label_file VARCHAR(64)")
+        if existing and version < 7:
+            # Version 7: the town of the estate.
+            db.exec_driver_sql("ALTER TABLE wines ADD COLUMN town VARCHAR(80) NOT NULL DEFAULT ''")
         Base.metadata.create_all(db)
         db.exec_driver_sql(f"PRAGMA user_version = {VERSION}")
         db.commit()
