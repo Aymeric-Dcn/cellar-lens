@@ -77,9 +77,12 @@ export class CellarScene {
   private wantScan = false;
   private disposed = false;
 
+  private blocked = new Set<number>();
   private highlighted: Set<number> | null = null;
   private pulled?: { id: number; group: THREE.Group; stop: () => void };
   private focused: Focus | null = null;
+  /** The rack we stand in front of. Whatever is behind our back is hidden. */
+  private facing: Rack | null = null;
   private inset = 0;
   private frame = 0;
   private animations = new Set<(now: number) => boolean>();
@@ -151,6 +154,7 @@ export class CellarScene {
 
   setCellar(cellar: Cellar) {
     const layout = (c?: Cellar) => JSON.stringify([c?.racks, c?.room]);
+    if (this.facing) this.facing = cellar.racks.find((r) => r.id === this.facing!.id) ?? null;
     const racksChanged = layout(this.cellar) !== layout(cellar);
     const key = JSON.stringify([
       cellar.racks,
@@ -166,7 +170,7 @@ export class CellarScene {
       // Inside a room we stand close, so we need a wider view, like the phone's own camera.
       this.camera.fov = cellar.room ? 62 : 42;
       this.camera.updateProjectionMatrix();
-      const home = this.home();
+      const home = this.rest();
       this.camera.position.copy(home.position);
       this.controls.target.copy(home.target);
       this.controls.update();
@@ -209,13 +213,46 @@ export class CellarScene {
     this.paint();
   }
 
+  /** Stand in front of one rack, or go back to the whole cellar with null. */
+  face(rackId: number | null) {
+    const rack = this.cellar?.racks.find((r) => r.id === rackId) ?? null;
+    if (rack?.id === this.facing?.id) {
+      this.facing = rack;
+      return;
+    }
+    this.facing = rack;
+    this.paint();
+    if (!this.focused) this.fly(this.rest());
+  }
+
+  /** Where the camera waits when no slot is selected. */
+  private rest(): Pose {
+    if (!this.facing) return this.home();
+    const { width, height } = rackSize(this.facing);
+    const [w, h] = [width / 1000, height / 1000];
+    const target = new THREE.Vector3(0, h / 2, 0).applyMatrix4(this.rackMatrix(this.facing));
+    const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rackTurn(this.facing));
+    const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    // The buttons at the bottom hide part of the view, hence the extra height.
+    const distance = Math.max(((h + 0.72) / 2) / half, (w + 0.12) / 2 / half / this.camera.aspect);
+    target.y -= 0.2;
+    return { position: target.clone().addScaledVector(forward, distance), target };
+  }
+
+  /** Racks turned towards the one we face would stand between it and us. */
+  private inTheWay(rack: Rack) {
+    if (!this.facing || rack.id === this.facing.id) return false;
+    const angle = THREE.MathUtils.degToRad(rack.rotation - this.facing.rotation);
+    return Math.cos(angle) < -0.3;
+  }
+
   /** Fly to a slot and pull its bottle out, or fly back home. */
   focus(slot: Slot | null, bottleId: number | null) {
     if (this.pulled && this.pulled.id !== bottleId) this.putBack();
     const rack = slot && this.cellar?.racks.find((r) => r.id === slot.rack_id);
     this.focused = slot && rack ? { slot, rack } : null;
     if (!this.focused) {
-      this.fly(this.home());
+      this.fly(this.rest());
       return;
     }
     this.fly(this.closeUp(this.focused));
@@ -400,6 +437,7 @@ export class CellarScene {
         );
         jar.position.set(x, 0, z);
         jar.scale.setScalar(height);
+        jar.userData.decor = true;
         own(jar);
       }
       if (room.surfaces.terracotta) this.dress(this.clay, api.surfaceUrl("terracotta", room.surfaces.terracotta));
@@ -459,8 +497,10 @@ export class CellarScene {
           ),
         ),
       );
+      block.userData.rackId = rack.id;
       this.content.add(block);
     };
+    mesh.userData.rackId = rack.id;
     slab(h / 2 + BOARD, h, -CLAY_DEPTH - 0.01, 0.02);
     // Rows near the floor rest on hollow concrete blocks. Higher ones rest on other clay.
     if (rack.y > 0.05 && rack.y < 0.6) this.buildBlocks(rack, w);
@@ -483,6 +523,7 @@ export class CellarScene {
           ),
         ),
       );
+      mesh.userData.rackId = rack.id;
       this.content.add(mesh);
     };
     for (let i = 0; i < count; i++) {
@@ -531,8 +572,14 @@ export class CellarScene {
       this.scan.mesh.visible = scanned;
       this.scan.mesh.recolor.setScalar(this.highlighted ? 0.55 : 1);
     }
+    const hidden = new Set(this.cellar?.racks.filter((r) => this.inTheWay(r)).map((r) => r.id));
+    this.blocked = hidden;
     const targets: THREE.Object3D[] = [this.bodies, this.capsules, this.slotPlates!];
-    for (const child of this.content.children) child.visible = !scanned || targets.includes(child);
+    for (const child of this.content.children) {
+      const { rackId, decor } = child.userData;
+      const away = hidden.has(rackId) || (decor && !!this.facing);
+      child.visible = targets.includes(child) || (!scanned && !away);
+    }
     for (const mesh of [this.bodies, this.capsules]) {
       const material = mesh.material as THREE.Material;
       material.colorWrite = material.depthWrite = !scanned;
@@ -545,7 +592,7 @@ export class CellarScene {
       const level = lit ? 1 : DIMMED;
       this.bodies!.setColorAt(i, colour.set(glassOf(bottle, wine)).multiplyScalar(level));
       this.capsules!.setColorAt(i, colour.set(capsuleOf(bottle, wine)).multiplyScalar(level));
-      const hide = this.pulled?.id === bottle.id;
+      const hide = this.pulled?.id === bottle.id || hidden.has(bottle.rack_id!);
       this.bodies!.setMatrixAt(i, hide ? HIDDEN : matrix);
       this.capsules!.setMatrixAt(i, hide ? HIDDEN : matrix);
       if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix, bottle.flipped, standing));
@@ -686,7 +733,8 @@ export class CellarScene {
   /** Turning around slides along the walls of the room instead of passing through them. */
   private stayInside() {
     const room = this.cellar?.room;
-    if (!room) return;
+    // Facing a rack, we step back through the opposite wall, which is hidden.
+    if (!room || this.facing) return;
     const { position } = this.camera;
     const side = room.width / 2 - 0.14;
     position.set(
@@ -736,7 +784,9 @@ export class CellarScene {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(pointer, this.camera);
       // Necks stick out in front of the neighbouring slots, so bottles are tested too.
-      const hit = ray.intersectObjects([this.bodies!, this.capsules!, this.slotPlates])[0];
+      const hit = ray
+        .intersectObjects([this.bodies!, this.capsules!, this.slotPlates])
+        .find((h) => h.object !== this.slotPlates || !this.blocked.has(this.slots[h.instanceId!].rack_id));
       if (hit?.instanceId === undefined) return;
       if (hit.object !== this.slotPlates) {
         const { bottle } = this.placed[hit.instanceId];
