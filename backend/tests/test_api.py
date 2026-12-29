@@ -162,3 +162,19 @@ def test_demo_cellar_fits_its_racks(client):
 
     assert seed(client, 2026) == sum(row[-1] for row in DEMO)
     assert client.post("/api/recommend", json={"dish": "raclette"}).json()["suggestions"]
+
+
+def test_wines_entered_earlier_follow_a_better_ageing_table(client, add):
+    from cellarlens.models import Wine
+    from cellarlens.routers.wines import refresh_windows
+
+    wine, _ = add("Alsace", vintage=2018, colour="white", grapes=["Gewurztraminer"])
+    window = {"drink_from": 2020, "peak_from": 2021, "peak_to": 2022, "drink_to": 2023}
+    mine, _ = add("Alsace", vintage=2018, colour="white", window=window)
+    with client.app.state.sessions() as session:
+        session.get(Wine, wine["id"]).drink_to = 2024
+        session.commit()
+        assert refresh_windows(session) == 1
+        assert session.get(Wine, wine["id"]).drink_to == 2028
+        assert session.get(Wine, mine["id"]).drink_to == 2023
+        assert refresh_windows(session) == 0

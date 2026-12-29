@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..models import Wine, now
 from ..schemas import OtherWine, WineIn, WineOut
-from ..sommelier.window import DEFAULT_STYLE, Style, Window, estimate, find_appellation
+from ..sommelier.window import DEFAULT_STYLE, Style, Window, estimate, find_for_wine
 from ..views import wine_out
 
 router = APIRouter(prefix="/wines", tags=["wines"])
@@ -17,11 +18,14 @@ def get_wine(session: Session, wine_id: int) -> Wine:
     return wine
 
 
+YEARS = ("drink_from", "peak_from", "peak_to", "drink_to")
+
+
 def work_out(body: WineIn) -> tuple[Style, Window]:
     """Fill in the style and drinking window the user left blank."""
     # Labels often carry the appellation in the main name ("Château X Pauillac").
     place = body.appellation or body.name
-    known = find_appellation(place, body.colour)
+    known = find_for_wine(place, body.colour, body.grapes)
     style = body.style or (known.style if known else DEFAULT_STYLE[body.colour])
     if body.window:
         return style, Window(**body.window.model_dump(), source="manual")
@@ -32,7 +36,32 @@ def work_out(body: WineIn) -> tuple[Style, Window]:
         vintage=body.vintage,
         this_year=now().year,
         ai_ageing=body.ai_ageing,
+        grapes=body.grapes,
     )
+
+
+def refresh_windows(session: Session) -> int:
+    """Our ageing table gets better over time: wines entered earlier follow it too."""
+    changed = 0
+    for wine in session.scalars(select(Wine).where(Wine.window_source != "manual")):
+        place = wine.appellation or wine.name
+        if wine.vintage is None or not find_for_wine(place, wine.colour, wine.grapes):
+            continue
+        window = estimate(
+            appellation=place,
+            colour=wine.colour,
+            style=wine.style,
+            vintage=wine.vintage,
+            this_year=now().year,
+            grapes=wine.grapes,
+        )
+        before = [getattr(wine, key) for key in YEARS]
+        for key in YEARS:
+            setattr(wine, key, getattr(window, key))
+        wine.window_source = window.source
+        changed += before != [getattr(wine, key) for key in YEARS]
+    session.commit()
+    return changed
 
 
 def _apply(wine: Wine, body: WineIn) -> None:

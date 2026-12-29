@@ -26,6 +26,8 @@ def create_app(settings: Settings | None = None, ai: AIProvider | None = None) -
     async def lifespan(app: FastAPI):
         # Only when really serving: the importer builds an app too.
         app.state.completion.resume()
+        with app.state.sessions() as session:
+            wines.refresh_windows(session)
         yield
 
     app = FastAPI(
