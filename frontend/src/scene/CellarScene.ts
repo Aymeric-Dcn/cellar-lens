@@ -7,7 +7,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { api } from "../api";
-import { inPolygon } from "../lib/groups";
+import { inPolygon, isUnknown } from "../lib/groups";
+import { type Look, wineLooks } from "../lib/looks";
 import { isMissing, rackSize, slotCentre } from "../lib/rack";
 import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
 import {
@@ -28,6 +29,8 @@ interface Placed {
   bottle: Bottle;
   /** Undefined until the bottle is identified. */
   wine?: Wine;
+  /** Colours of this bottle, or those most bottles of its wine have. */
+  look: Look;
   matrix: THREE.Matrix4;
   standing: boolean;
 }
@@ -40,8 +43,8 @@ interface Pose {
   target: THREE.Vector3;
 }
 
-const glassOf = ({ look }: Bottle, wine?: Wine) => look.glass ?? (wine ? GLASS[wine.colour] : "#1c2b22");
-const capsuleOf = ({ look }: Bottle, wine?: Wine) => look.capsule ?? (wine ? CAPSULE[wine.colour] : "#6d746f");
+const glassOf = (look: Look, wine?: Wine) => look.glass ?? (wine ? GLASS[wine.colour] : "#1c2b22");
+const capsuleOf = (look: Look, wine?: Wine) => look.capsule ?? (wine ? CAPSULE[wine.colour] : "#6d746f");
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 export class CellarScene {
@@ -61,6 +64,9 @@ export class CellarScene {
   private readonly wood = new THREE.MeshStandardMaterial({ color: "#7d6a55", roughness: 0.85 });
   private readonly beech = new THREE.MeshStandardMaterial({ color: "#d2b48c", roughness: 0.7 });
   private readonly black = new THREE.MeshStandardMaterial({ color: "#1b1d1f", roughness: 0.45 });
+  private readonly ring = new THREE.TorusGeometry(0.036, 0.0017, 6, 28);
+  /** Around the bottles still to register. */
+  private readonly pale = new THREE.MeshBasicMaterial({ color: "#ffffff" });
   private readonly glow = new THREE.MeshBasicMaterial({ color: "#f2d23a" });
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -145,7 +151,7 @@ export class CellarScene {
     this.clay.map?.dispose();
     for (const item of [
       this.glass, this.capsule, this.label, this.box, this.wood, this.glow, this.cell, this.clay,
-      this.concrete, this.beech, this.black,
+      this.concrete, this.beech, this.black, this.ring, this.pale,
     ])
       item.dispose();
     this.scene.environment?.dispose();
@@ -169,7 +175,7 @@ export class CellarScene {
     const key = JSON.stringify([
       cellar.racks,
       cellar.room,
-      cellar.bottles.map((b) => [b.id, b.rack_id, b.row, b.col, b.opened_at, b.wine_id]),
+      cellar.bottles.map((b) => [b.id, b.rack_id, b.row, b.col, b.opened_at, b.wine_id, b.empty]),
       cellar.wines.map((w) => [w.id, w.colour, w.label?.version]),
     ]);
     this.cellar = cellar;
@@ -387,11 +393,14 @@ export class CellarScene {
     this.slotPlates.userData.own = true;
 
     const wines = new Map(cellar.wines.map((w) => [w.id, w]));
+    const looks = wineLooks(cellar.bottles);
     const racks = new Map(cellar.racks.map((r) => [r.id, r]));
     this.placed = cellar.bottles.flatMap((bottle): Placed[] => {
       const rack = bottle.rack_id === null ? undefined : racks.get(bottle.rack_id);
       const wine = wines.get(bottle.wine_id ?? -1);
       if (!rack || bottle.opened_at) return [];
+      const own = { capsule: bottle.look.capsule ?? undefined, glass: bottle.look.glass ?? undefined };
+      const look = looks.get(bottle.wine_id ?? -1) ?? own;
       const clay = rack.material === "terracotta" || rack.material === "pile";
       const standing = rack.material === "shelf";
       if (standing) {
@@ -399,7 +408,7 @@ export class CellarScene {
           new THREE.Vector3(0, -rack.slot_h_mm / 2000, -0.07), STANDING, new THREE.Vector3(1, 1, 1),
         );
         const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(upright);
-        return [{ bottle, wine, matrix, standing }];
+        return [{ bottle, wine, look, matrix, standing }];
       }
       const rest = clay
         ? BOTTLE_RADIUS - Math.min(rack.slot_w_mm, rack.slot_h_mm) * 0.000445
@@ -411,7 +420,7 @@ export class CellarScene {
         new THREE.Vector3(0, rest, front), bottle.flipped ? FLIPPED : LYING, new THREE.Vector3(1, 1, 1),
       );
       const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(lying);
-      return [{ bottle, wine, matrix, standing }];
+      return [{ bottle, wine, look, matrix, standing }];
     });
     const matrices = this.placed.map((p) => p.matrix);
     const shiny = (roughness: number) =>
@@ -662,6 +671,10 @@ export class CellarScene {
       this.content.remove(ring);
       (ring as THREE.Mesh).geometry.dispose();
     }
+    for (const rings of this.content.children.filter((c) => c.userData.waiting)) {
+      this.content.remove(rings);
+      (rings as THREE.InstancedMesh).dispose();
+    }
     this.content.children.filter((c) => c.userData.fresh).forEach((c) => this.content.remove(c));
 
     // Over the scan the model stays in place, unseen: it is what makes the picture tappable.
@@ -685,18 +698,28 @@ export class CellarScene {
     }
     this.glow.depthTest = !scanned;
     this.glow.transparent = scanned;
+    this.pale.depthTest = !scanned;
+    this.pale.transparent = scanned;
     const since = this.cellar?.room?.scanned_at ?? "";
-    this.placed.forEach(({ bottle, wine, matrix, standing }, i) => {
-      const lit = !this.highlighted || this.highlighted.has(bottle.id);
+    const waiting: THREE.Matrix4[] = [];
+    this.placed.forEach(({ bottle, wine, look, matrix, standing }, i) => {
+      const lit = this.picked ? isUnknown(bottle) : !this.highlighted || this.highlighted.has(bottle.id);
       const level = lit ? 1 : DIMMED;
-      this.bodies!.setColorAt(i, colour.set(glassOf(bottle, wine)).multiplyScalar(level));
-      this.capsules!.setColorAt(i, colour.set(capsuleOf(bottle, wine)).multiplyScalar(level));
+      this.bodies!.setColorAt(i, colour.set(glassOf(look, wine)).multiplyScalar(level));
+      this.capsules!.setColorAt(i, colour.set(capsuleOf(look, wine)).multiplyScalar(level));
       const hide = this.pulled?.id === bottle.id || hidden.has(bottle.rack_id!);
       this.bodies!.setMatrixAt(i, hide ? HIDDEN : matrix);
       this.capsules!.setMatrixAt(i, hide ? HIDDEN : matrix);
       if ((this.highlighted?.has(bottle.id) || this.picked?.has(bottle.id)) && !hide) this.content.add(this.halo(matrix, bottle.flipped, standing));
-      if (scanned && !hide && bottle.added_at > since) this.content.add(...this.fresh(bottle, wine, matrix));
+      if (this.picked && lit && !hide && !this.picked.has(bottle.id)) waiting.push(this.ringMatrix(matrix, bottle.flipped, standing));
+      if (scanned && !hide && bottle.added_at > since) this.content.add(...this.fresh(look, wine, matrix));
     });
+    if (waiting.length) {
+      const rings = this.instances(this.ring, this.pale, waiting);
+      rings.userData.waiting = true;
+      rings.renderOrder = 9;
+      this.content.add(rings);
+    }
     for (const mesh of [this.bodies, this.capsules]) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -705,9 +728,9 @@ export class CellarScene {
   }
 
   /** A bottle that arrived after the scan was made. */
-  private fresh(bottle: Bottle, wine: Wine | undefined, matrix: THREE.Matrix4) {
+  private fresh(look: Look, wine: Wine | undefined, matrix: THREE.Matrix4) {
     const parts: [THREE.BufferGeometry, string][] = [
-      [this.glass, glassOf(bottle, wine)], [this.capsule, capsuleOf(bottle, wine)],
+      [this.glass, glassOf(look, wine)], [this.capsule, capsuleOf(look, wine)],
     ];
     return parts.map(([geometry, color]) => {
       const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.25 }));
@@ -715,6 +738,14 @@ export class CellarScene {
       mesh.userData.fresh = mesh.userData.ownMaterial = true;
       return mesh;
     });
+  }
+
+  /** Same places as the halos, in one drawing for hundreds of bottles. */
+  private ringMatrix(bottleMatrix: THREE.Matrix4, flipped: boolean, standing: boolean) {
+    const place = standing
+      ? new THREE.Matrix4().makeTranslation(0, BOTTLE_LENGTH * 0.72, BOTTLE_RADIUS + 0.01)
+      : new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, flipped ? 0.002 : BOTTLE_LENGTH - 0.02, 0);
+    return bottleMatrix.clone().multiply(place);
   }
 
   private halo(bottleMatrix: THREE.Matrix4, flipped: boolean, standing: boolean) {
@@ -732,11 +763,11 @@ export class CellarScene {
 
   private pull(placed: Placed, focus: Focus) {
     const { stand, forward } = this.inFront(focus);
-    const { bottle, wine, matrix } = placed;
+    const { bottle, wine, look, matrix } = placed;
     const texture = labelTexture(wine);
     const materials = [
-      new THREE.MeshStandardMaterial({ color: glassOf(bottle, wine), roughness: 0.15 }),
-      new THREE.MeshStandardMaterial({ color: capsuleOf(bottle, wine), roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: glassOf(look, wine), roughness: 0.15 }),
+      new THREE.MeshStandardMaterial({ color: capsuleOf(look, wine), roughness: 0.4 }),
       new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 }),
     ];
     const group = new THREE.Group();
