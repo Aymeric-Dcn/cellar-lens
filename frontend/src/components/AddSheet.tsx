@@ -111,10 +111,14 @@ export function AddSheet({
     </fieldset>
   );
   const count = slots.length + loose;
+  const spot = cellar.racks.find((r) => r.id === initialSlots[0]?.rack_id);
   const twin = draft && cellar.wines.find((w) => !notSame.includes(w.id) && mayBeSame(w, draft.wine));
   const showForm = existing === null && (byHand || draft || (photos.length > 0 && !hasAi));
   return (
     <Sheet title={draft ? t.check : t.add} onClose={onClose} tall>
+      {initialSlots.length === 1 && spot && (
+        <p className="where">{t.slotName(spot.name, initialSlots[0].row + 1, initialSlots[0].col + 1)}</p>
+      )}
       {initialSlots.length > 1 && <p className="where">{t.forGroup(slots.length)}</p>}
       {!photos.length && !showForm && cellar.wines.length > 0 && (
         <Field label={t.sameWine}>

@@ -175,10 +175,9 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
             setLit(null);
           }}
           onIdentify={(ids) => {
-            setTouring(true);
             setPanel({ kind: "add", slots: ids.flatMap((id) => slotOf(id).slot ?? []) });
           }}
-          onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(null), () => setOffline(true))}
+          onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(new Set()), () => setOffline(true))}
           onHighlightSoon={() => setLit("soon")}
           onClearHighlight={() => setLit(null)}
           place={place}
@@ -274,8 +273,9 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onAdded={async (next, fresh) => {
             await refresh();
             setPanel(null);
-            setPicked(null);
-            setSelection(next);
+            // In register mode the view stays put, ready for the next bottles.
+            if (picked) setPicked(new Set());
+            else setSelection(next);
             if (fresh !== undefined && session.can_value) complete(fresh);
           }}
         />

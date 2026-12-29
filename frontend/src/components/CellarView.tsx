@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import { isUnknown } from "../lib/groups";
+import { isUnknown, similarNeighbours } from "../lib/groups";
 import { CellarScene } from "../scene/CellarScene";
 import type { Cellar, Rack, Slot } from "../types";
 import { Choices } from "./ui";
@@ -115,6 +115,9 @@ export function CellarView({
   const all = cellar.bottles.filter((b) => !b.opened_at);
   const inside = all.filter((b) => !b.empty);
   const rack = cellar.racks.find((r) => r.id === facing);
+  /** Look-alikes around a first bottle, offered but never added on their own. */
+  const first = picked?.size === 1 ? all.find((b) => picked.has(b.id)) : undefined;
+  const similar = first ? similarNeighbours(all, first).slice(1).map((b) => b.id) : [];
   const held = all.filter((b) => b.rack_id === facing).length;
   const soonCount = inside.filter((b) => b.wine_id !== null && soon.includes(b.wine_id)).length;
   const unknown = inside.filter((b) => b.wine_id === null).length;
@@ -178,16 +181,23 @@ export function CellarView({
               </div>
             )}
               {picked && (
-                <div className="rack-card pick-card">
+                <div className={picked.size ? "rack-card pick-card" : "rack-card"}>
                   {/* The hint gives its room back to the bottles once it is understood. */}
                   <p role="status">
-                    {picked.size ? <strong>{t.picked(picked.size)}</strong> : <span>{t.pickHint}</span>}
+                    {picked.size ? <strong>{t.picked(picked.size)}</strong> : <span className="pick-hint">{t.pickHint}</span>}
                   </p>
-                  <div>
-                    <button className="primary" disabled={!picked.size} onClick={() => onIdentify([...picked])}>{t.identify}</button>
-                    <button disabled={!picked.size} onClick={() => onEmpty([...picked])}>{t.empties}</button>
-                    <button onClick={() => onPick(null)}>{t.cancel}</button>
-                  </div>
+                  {similar.length > 0 && (
+                    <button onClick={() => onPick(new Set([...picked, ...similar]))}>{t.addSimilar(similar.length)}</button>
+                  )}
+                  {picked.size ? (
+                    <div>
+                      <button className="primary" onClick={() => onIdentify([...picked])}>{t.identify}</button>
+                      <button onClick={() => onEmpty([...picked])}>{t.empties}</button>
+                      <button onClick={() => onPick(new Set())}>{t.cancel}</button>
+                    </div>
+                  ) : (
+                    <button onClick={() => onPick(null)}>{t.leavePick}</button>
+                  )}
                 </div>
               )}
               {rack && !picked && (

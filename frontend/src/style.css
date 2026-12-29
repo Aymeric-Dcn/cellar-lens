@@ -220,6 +220,7 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .pick-card { display: grid; gap: 0.4rem; padding: 0.4rem; }
 .pick-card p { padding: 0 0.35rem; }
 .pick-card p > * { white-space: normal; }
+.rack-card .pick-hint { white-space: normal; }
 .pick-card > div { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 0.4rem; }
 .lasso { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lasso polygon { fill: #f2d23a22; stroke: var(--sulphur); stroke-width: 3; stroke-linejoin: round; }
