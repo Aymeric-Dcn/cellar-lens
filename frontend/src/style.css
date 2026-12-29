@@ -187,7 +187,7 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .overview small { color: inherit; font-weight: 500; }
 .overview button { pointer-events: auto; border-color: #fff8; background: #26302ccc; }
 .overview .soon { background: var(--sulphur); border-color: var(--sulphur); color: var(--ink); }
-.view-switch { position: absolute; bottom: 4.4rem; left: 1rem; right: 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; color: #fff; pointer-events: none; }
+.view-switch { margin: 0 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; color: #fff; pointer-events: none; }
 .view-switch .choices { pointer-events: auto; }
 .view-switch button { color: #fff; border-color: #fff6; background: #26302ccc; }
 .view-switch button[aria-pressed="true"] { background: var(--plaster); color: var(--ink); }

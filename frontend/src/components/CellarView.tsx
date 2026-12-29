@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { CellarScene } from "../scene/CellarScene";
 import type { Cellar, Rack, Slot } from "../types";
@@ -19,9 +19,11 @@ function prefersScan() {
 }
 
 export function CellarView({
-  cellar, selection, highlight, inset, facing, onFace, onSelect, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
+  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
 }: {
   cellar: Cellar;
+  place: string;
+  onPlace: (place: string) => void;
   selection: Selection | null;
   highlight: Set<number> | null;
   inset: number;
@@ -34,6 +36,19 @@ export function CellarView({
   onAddRack: () => void;
 }) {
   const { t } = useI18n();
+  const places = [...new Set(everything.racks.map((r) => r.place))].sort();
+  const shown = places.includes(place) ? place : (places[0] ?? "");
+  /** One cellar at a time. The room and the bottles without a slot go with the main one. */
+  const cellar = useMemo(() => {
+    const racks = everything.racks.filter((r) => r.place === shown);
+    const ids = new Set(racks.map((r) => r.id));
+    return {
+      ...everything,
+      racks,
+      room: shown === "" ? everything.room : null,
+      bottles: everything.bottles.filter((b) => (b.rack_id === null ? shown === "" : ids.has(b.rack_id))),
+    };
+  }, [everything, shown]);
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<CellarScene>(null);
   const [real, setReal] = useState(prefersScan);
@@ -117,8 +132,18 @@ export function CellarView({
                 soonCount > 0 && <button className="soon" onClick={onHighlightSoon}>{t.drinkSoonCount(soonCount)}</button>
               )}
             </div>
-            {version && !no3d && !rack && (
-              <div className="view-switch">
+            <div className="racks-panel">
+              {!rack && (places.length > 1 || (version && !no3d)) && (
+                <div className="view-switch">
+                  {places.length > 1 && (
+                    <Choices
+                      label={t.places}
+                      options={places.map((p) => ({ value: p, label: p || t.mainPlace }))}
+                      value={shown}
+                      onChange={onPlace}
+                    />
+                  )}
+                  {version && !no3d && (
                 <Choices
                   label={t.view}
                   options={[{ value: false as boolean, label: t.viewModel }, { value: true as boolean, label: t.viewReal }]}
@@ -132,10 +157,10 @@ export function CellarView({
                     }
                   }}
                 />
+                  )}
                 {scan !== "idle" && <p role="status">{scan === "loading" ? t.scanLoading : t.scanFailed}</p>}
               </div>
             )}
-            <div className="racks-panel">
               {rack && (
                 <div className="rack-card">
                   <p>

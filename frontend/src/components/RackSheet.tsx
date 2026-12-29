@@ -6,9 +6,10 @@ import type { Cellar, Rack, RackIn } from "../types";
 import { Choices, Field, Message, NumberField, Sheet } from "./ui";
 
 /** A new rack stands to the right of the others, so the 3D view works without any setup. */
-function nextRack(cellar: Cellar, name: string): RackIn {
+function nextRack(all: Cellar, name: string, place: string): RackIn {
+  const cellar = { racks: all.racks.filter((r) => r.place === place) };
   const base: RackIn = {
-    name, rows: 6, cols: 6, staggered: false, slot_w_mm: 100, slot_h_mm: 100, marker_mm: 50,
+    name, place, rows: 6, cols: 6, staggered: false, slot_w_mm: 100, slot_h_mm: 100, marker_mm: 50,
     x: 0, y: 0, z: 0, rotation: 0, material: "wood", missing: [], marker_slots: null,
   };
   if (!cellar.racks.length) return base;
@@ -17,16 +18,18 @@ function nextRack(cellar: Cellar, name: string): RackIn {
 }
 
 export function RackSheet({
-  cellar, rack, onClose, onChanged, onPrint,
+  cellar, rack, place, onClose, onChanged, onPrint,
 }: {
   cellar: Cellar;
   rack: Rack | null;
+  /** The cellar on screen, where a new rack goes. */
+  place: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
   onPrint: (rack: Rack) => void;
 }) {
   const { t } = useI18n();
-  const [form, setForm] = useState<RackIn>(rack ?? nextRack(cellar, ""));
+  const [form, setForm] = useState<RackIn>(rack ?? nextRack(cellar, "", place));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -76,9 +79,12 @@ export function RackSheet({
         <Field label={t.name}>
           <input value={form.name} required maxLength={80} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </Field>
+        <Field label={t.placeName} hint={t.placeHint}>
+          <input value={form.place} maxLength={60} onChange={(e) => setForm({ ...form, place: e.target.value.trimStart() })} />
+        </Field>
         <Choices
           label={t.material}
-          options={[{ value: "wood" as const, label: t.wood }, { value: "terracotta" as const, label: t.terracotta }, { value: "shelf" as const, label: t.shelf }, { value: "pile" as const, label: t.pile }]}
+          options={[{ value: "wood" as const, label: t.wood }, { value: "terracotta" as const, label: t.terracotta }, { value: "shelf" as const, label: t.shelf }, { value: "pile" as const, label: t.pile }, { value: "cabinet" as const, label: t.cabinet }]}
           value={form.material}
           onChange={(material) => setForm({ ...form, material, ...(material === "shelf" && form.slot_h_mm < 300 ? { slot_h_mm: 350 } : {}) })}
         />

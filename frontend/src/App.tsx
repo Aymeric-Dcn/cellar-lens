@@ -36,6 +36,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [touring, setTouring] = useState(false);
   /** The rack we stand in front of, or null for the whole cellar. */
   const [facing, setFacing] = useState<number | null>(null);
+  /** The cellar on screen: "" is the main one. */
+  const [place, setPlace] = useState("");
   const latest = useRef("");
 
   const refresh = useCallback(async () => {
@@ -87,6 +89,17 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     return new Set(cellar.bottles.filter((b) => !b.empty && b.wine_id !== null && soon.has(b.wine_id)).map((b) => b.id));
   }, [lit, chosen, cellar, group, whole]);
 
+  // Go where the bottle is, when it is kept in another cellar.
+  useEffect(() => {
+    const placeOf = (rackId?: number | null) => cellar?.racks.find((r) => r.id === rackId)?.place;
+    const lights = highlight ? cellar?.bottles.filter((b) => highlight.has(b.id)).map((b) => placeOf(b.rack_id)) : [];
+    const wanted = selection?.slot ? placeOf(selection.slot.rack_id) : lights?.includes(place) ? place : lights?.[0];
+    if (wanted === undefined || wanted === place) return;
+    setPlace(wanted);
+    setFacing(null);
+    // Only when something new is selected or lit, or nobody could leave again.
+  }, [selection, highlight]);
+
   if (session && !session.signed_in)
     return <SignIn onDone={() => api.session().then(setSession, () => setOffline(true))} />;
   if (!session || !cellar)
@@ -122,6 +135,11 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onSelect={setSelection}
           onHighlightSoon={() => setLit("soon")}
           onClearHighlight={() => setLit(null)}
+          place={place}
+          onPlace={(next) => {
+            setPlace(next);
+            setFacing(null);
+          }}
           facing={facing}
           onFace={setFacing}
           onEditRack={(rack) => setPanel({ kind: "rack", rack })}
@@ -211,6 +229,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
         <RackSheet
           cellar={cellar}
           rack={panel.rack}
+          place={place}
           onClose={() => setPanel(null)}
           onChanged={refresh}
           onPrint={setPrinting}
