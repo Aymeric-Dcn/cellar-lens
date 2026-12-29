@@ -274,6 +274,12 @@ class ComparisonOut(BaseModel):
     reason: str
 
 
+class DishOut(BaseModel):
+    en: str
+    fr: str
+    classic: bool
+
+
 class SuggestionOut(BaseModel):
     wine_id: int
     bottle_ids: list[int]

@@ -13,6 +13,7 @@ from ..photos import to_jpeg, usable
 from ..schemas import (
     ComparisonOut,
     CompletionOut,
+    DishOut,
     LabelOut,
     OtherWine,
     RecommendIn,
@@ -23,9 +24,10 @@ from ..schemas import (
     WineIn,
     WineOut,
 )
-from ..sommelier.pairing import DishMatch, match_dish
+from ..sommelier.pairing import DishMatch, dishes_for, match_dish
 from ..sommelier.recommend import Suggestion, recommend
 from ..sommelier.text import normalise
+from ..sommelier.window import find_for_wine
 from ..views import wine_out
 from .wines import get_wine, work_out
 
@@ -169,6 +171,15 @@ def _searcher(request: Request) -> AIProvider:
     if ai is None or not ai.can_value:
         raise HTTPException(503, "Values need the Anthropic model, which can search the web")
     return ai
+
+
+@router.get("/wines/{wine_id}/dishes", response_model=list[DishOut])
+def read_dishes(wine_id: int, session: Session = Depends(get_session)):
+    """What to cook for this wine."""
+    wine = get_wine(session, wine_id)
+    known = find_for_wine(wine.appellation or wine.name, wine.colour, wine.grapes)
+    found = dishes_for(wine.style, known.name if known else None)
+    return [DishOut(en=dish.en, fr=dish.fr, classic=classic) for dish, classic in found]
 
 
 @router.post("/wines/{wine_id}/value", response_model=WineOut)

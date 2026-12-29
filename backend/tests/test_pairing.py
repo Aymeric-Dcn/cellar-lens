@@ -1,5 +1,5 @@
 import pytest
-from cellarlens.sommelier.pairing import match_dish, pairing_score
+from cellarlens.sommelier.pairing import dishes_for, match_dish, pairing_score
 from cellarlens.sommelier.window import find_appellation
 
 
@@ -47,3 +47,14 @@ def test_classic_pairing_gets_a_bonus():
     assert pairing_score(match, "white_crisp", muscadet.name) == (1.0, True)
     plain, classic = pairing_score(match, "sparkling", "Champagne")
     assert plain == 0.85 and not classic
+
+
+def test_finds_what_to_cook_for_a_bottle():
+    alsace = dishes_for("white_aromatic", "Alsace")
+    assert ("Choucroute", True) in [(dish.en, classic) for dish, classic in alsace]
+    sauternes = [dish.en for dish, _ in dishes_for("sweet", "Sauternes")]
+    assert "Foie gras" in sauternes[:3]
+    # Classics first, and never a poor match just to fill the list.
+    order = [classic for _, classic in alsace]
+    assert order == sorted(order, reverse=True)
+    assert 0 < len(dishes_for("fortified", None)) <= 6

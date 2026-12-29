@@ -11,6 +11,8 @@ from .window import DATA
 # A style a dish does not mention is a poor match, not an impossible one.
 UNLISTED = 0.15
 CLASSIC_BONUS = 0.12
+# Below this, a dish is not worth suggesting for a bottle.
+GOOD_ENOUGH = 0.7
 
 
 @dataclass(frozen=True)
@@ -103,3 +105,14 @@ def pairing_score(match: DishMatch, style: str, appellation: str | None) -> tupl
     score = match.weights.get(style, UNLISTED)
     classic = appellation in match.classics
     return min(1.0, score + (CLASSIC_BONUS if classic else 0)), classic
+
+
+def dishes_for(style: str, appellation: str | None, limit: int = 6) -> list[tuple[Dish, bool]]:
+    """The other way round: what to cook for this bottle. Textbook pairings come first."""
+    ranked = []
+    for order, dish in enumerate(dishes()):
+        match = DishMatch((dish.en,), (dish.fr,), dish.weights, frozenset(dish.classics))
+        score, classic = pairing_score(match, style, appellation)
+        if score >= GOOD_ENOUGH:
+            ranked.append((not classic, -score, order, dish))
+    return [(dish, not other) for other, _, _, dish in sorted(ranked, key=lambda r: r[:3])[:limit]]
