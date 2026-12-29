@@ -27,8 +27,11 @@ the right bottles light up.
   merged with one tap. Labels can be read again to check every entry.
 - **Walk to the right bottle.** Ask "What are you eating?" over the 3D cellar: the best bottles light up,
   each tied to its name by a line, and the arrows fly the camera from one to the next.
-- **Wines on a map.** France and Italy by wine area, then by appellation, for all wines or one grape.
+- **Wines on a map.** France and Italy by wine area, then by appellation. Pick a grape to see its appellations, an
+  appellation to see its grapes, or a producer, a colour, a vintage: each choice narrows the others down.
   From a bottle, see what else shares its area, its appellation, its grapes or its producer.
+- **Statistics on anything.** Sort by any of fourteen criteria, cross it with another, count bottles, wines or money, and
+  filter as much as you like.
 - **What to eat with it.** Each bottle lists dishes that suit it, and the wines closest to it.
 - **The cellar in numbers.** When to drink, grapes, prices, vintages, producers and a few oddities.
 - **Keep the empties.** A bottle kept as a souvenir stays in its place in 3D without being counted.
