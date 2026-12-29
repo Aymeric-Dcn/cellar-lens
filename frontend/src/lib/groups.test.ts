@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bottle, Cellar } from "../types";
 import { rack } from "./fixtures";
-import { nextUnknown, similarNeighbours } from "./groups";
+import { nextUnknown, similarNeighbours, inPolygon } from "./groups";
 
 /** One letter per capsule colour, "x" for a bottle already identified. */
 function draw(lines: string[], rack_id = 1, firstId = 0): Bottle[] {
@@ -47,4 +47,12 @@ describe("nextUnknown", () => {
     expect(nextUnknown(cellar, bottles[3])?.id).toBe(100);
     expect(nextUnknown({ ...cellar, bottles: draw(["xx"]) }, bottles[0])).toBeNull();
   });
+});
+
+it("finds what a hand-drawn triangle holds", () => {
+  const triangle = [{ x: 5, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+  expect(inPolygon({ x: 5, y: 5 }, triangle)).toBe(true);
+  expect(inPolygon({ x: 1, y: 2 }, triangle)).toBe(false);
+  expect(inPolygon({ x: 5, y: 11 }, triangle)).toBe(false);
+  expect(inPolygon({ x: 5, y: 5 }, triangle.slice(0, 2))).toBe(false);
 });

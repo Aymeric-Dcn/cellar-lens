@@ -7,6 +7,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { api } from "../api";
+import { inPolygon } from "../lib/groups";
 import { isMissing, rackSize, slotCentre } from "../lib/rack";
 import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
 import {
@@ -78,9 +79,12 @@ export class CellarScene {
   private spark?: SparkRenderer;
   private wantScan = false;
   private disposed = false;
+  private removeLasso = () => {};
 
   private blocked = new Set<number>();
   private highlighted: Set<number> | null = null;
+  /** Bottles picked by hand, or null outside of the selection mode. */
+  private picked: Set<number> | null = null;
   private pulled?: { id: number; group: THREE.Group; stop: () => void };
   private focused: Focus | null = null;
   /** The rack we stand in front of. Whatever is behind our back is hidden. */
@@ -92,6 +96,8 @@ export class CellarScene {
   constructor(
     private readonly container: HTMLElement,
     private readonly onTap: (slot: Slot, bottleId: number | null) => void,
+    /** Bottles circled with a finger, in selection mode. */
+    private readonly onCircle: (bottleIds: number[]) => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -120,6 +126,7 @@ export class CellarScene {
     this.controls.addEventListener("start", () => (this.flight = 0));
 
     this.listenForTaps();
+    this.listenForCircles();
     // The first framing needs the real screen shape, before the observer fires.
     this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -144,6 +151,7 @@ export class CellarScene {
     this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.removeLasso();
   }
 
   /** Screen height hidden by the sheet, so the pulled bottle stays in view above it. */
@@ -213,6 +221,32 @@ export class CellarScene {
   setHighlight(ids: Set<number> | null) {
     this.highlighted = ids;
     this.paint();
+  }
+
+  /** In selection mode one finger circles bottles, and two still move the camera. */
+  setPicked(ids: Set<number> | null) {
+    this.picked = ids;
+    this.controls.touches.ONE = ids ? null : THREE.TOUCH.ROTATE;
+    this.controls.mouseButtons.LEFT = ids ? null : THREE.MOUSE.ROTATE;
+    this.paint();
+  }
+
+  /** Bottles whose visible end is inside an outline drawn on the screen, in pixels. */
+  private circled(outline: { x: number; y: number }[]): number[] {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const racks = new Map(this.cellar?.racks.map((r) => [r.id, r]));
+    return this.placed.flatMap(({ bottle, matrix, standing }) => {
+      const rack = racks.get(bottle.rack_id!);
+      if (!rack || this.blocked.has(rack.id)) return [];
+      // Facing a wall, the side walls are seen edge on: nobody circles those on purpose.
+      const turn = this.facing ? THREE.MathUtils.degToRad(rack.rotation - this.facing.rotation) : 0;
+      if (Math.cos(turn) < 0.7) return [];
+      const end = standing ? BOTTLE_LENGTH / 2 : bottle.flipped ? 0 : BOTTLE_LENGTH;
+      const at = new THREE.Vector3(0, end, 0).applyMatrix4(matrix).project(this.camera);
+      if (Math.abs(at.z) > 1) return [];
+      const point = { x: ((at.x + 1) / 2) * clientWidth, y: ((1 - at.y) / 2) * clientHeight };
+      return inPolygon(point, outline) ? [bottle.id] : [];
+    });
   }
 
   /** Stand in front of one rack, or go back to the whole cellar with null. */
@@ -660,7 +694,7 @@ export class CellarScene {
       const hide = this.pulled?.id === bottle.id || hidden.has(bottle.rack_id!);
       this.bodies!.setMatrixAt(i, hide ? HIDDEN : matrix);
       this.capsules!.setMatrixAt(i, hide ? HIDDEN : matrix);
-      if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix, bottle.flipped, standing));
+      if ((this.highlighted?.has(bottle.id) || this.picked?.has(bottle.id)) && !hide) this.content.add(this.halo(matrix, bottle.flipped, standing));
       if (scanned && !hide && bottle.added_at > since) this.content.add(...this.fresh(bottle, wine, matrix));
     });
     for (const mesh of [this.bodies, this.capsules]) {
@@ -839,6 +873,42 @@ export class CellarScene {
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.invalidate();
+  }
+
+  private listenForCircles() {
+    const canvas = this.renderer.domElement;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const line = svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "polygon"));
+    svg.classList.add("lasso");
+    this.container.append(svg);
+    let outline: { x: number; y: number }[] = [];
+    const fingers = new Set<number>();
+    const draw = () => line.setAttribute("points", outline.map((p) => `${p.x},${p.y}`).join(" "));
+    const add = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      outline.push({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      draw();
+    };
+    const lift = (e: PointerEvent, done: boolean) => {
+      fingers.delete(e.pointerId);
+      // Anything shorter is a tap, handled elsewhere.
+      const reach = Math.max(0, ...outline.map((p) => Math.hypot(p.x - outline[0].x, p.y - outline[0].y)));
+      if (done && this.picked && reach > 12) this.onCircle(this.circled(outline));
+      outline = [];
+      draw();
+    };
+    canvas.addEventListener("pointerdown", (e) => {
+      fingers.add(e.pointerId);
+      outline = [];
+      if (this.picked && fingers.size === 1) add(e);
+      else draw();
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (this.picked && outline.length && fingers.size === 1) add(e);
+    });
+    canvas.addEventListener("pointerup", (e) => lift(e, true));
+    canvas.addEventListener("pointercancel", (e) => lift(e, false));
+    this.removeLasso = () => svg.remove();
   }
 
   private listenForTaps() {

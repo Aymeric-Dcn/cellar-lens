@@ -43,3 +43,13 @@ export function nextUnknown(cellar: Cellar, after: Bottle): Bottle | null {
     .filter((b) => isUnknown(b) && b.id !== after.id)
     .reduce<Bottle | null>((best, b) => (!best || rank(b) < rank(best) ? b : best), null);
 }
+
+/** Is the point inside this outline? Counts how many sides a line to its right crosses. */
+export function inPolygon(p: { x: number; y: number }, outline: { x: number; y: number }[]): boolean {
+  let inside = false;
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  });
+  return inside;
+}
