@@ -230,13 +230,34 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .notice { position: absolute; inset: 6rem 1rem auto; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }
 .welcome { position: absolute; inset: auto 1rem 1.5rem; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }
 
+/* Walk through the bottles ------------------------------------------------ */
+.dish-bar { position: absolute; top: calc(4.6rem + var(--safe-top)); left: 1rem; right: 1rem; max-width: 30rem; display: grid; gap: 0.5rem; }
+.dish-bar input { border-color: #fff8; background: #26302ce6; color: #fff; }
+.dish-bar input::placeholder { color: #fffc; }
+.dish-ideas { display: none; gap: 0.4rem; overflow-x: auto; margin: 0 -1rem; padding: 0 1rem; }
+.dish-bar:focus-within .dish-ideas { display: flex; }
+.dish-ideas button { flex: none; background: var(--plaster); border-color: var(--plaster); font-weight: 500; }
+.name-lines { position: absolute; inset: 0; pointer-events: none; }
+.name-lines .lead { filter: drop-shadow(0 0 2px #000); }
+.name-lines .ring { stroke-width: 2.5; }
+.name-lines .beyond { fill: var(--sulphur); }
+.name-tag { position: absolute; min-height: 0; align-items: stretch; justify-content: stretch; text-align: left; font-weight: 400; }
+.guide { position: absolute; left: 1rem; right: 1rem; bottom: 0.75rem; max-width: 30rem; margin: 0 auto; padding: 0.5rem; display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; gap: 0 0.4rem; background: var(--plaster); border-radius: 10px; }
+.guide .arrow { height: 64px; padding: 0; border: 0; background: var(--ink); color: var(--plaster); }
+.guide-wine { min-width: 0; min-height: 64px; padding: 0 0.3rem; border: 0; display: grid; align-content: center; justify-items: stretch; text-align: left; font-weight: 400; line-height: 1.25; }
+.guide-wine > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+p.guide-wine span { white-space: normal; }
+.guide-wine span { font-size: 0.875rem; color: var(--ink-soft); }
+.guide-more { grid-column: 1 / -1; min-height: 44px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 1rem; font-size: 0.92rem; }
+.guide-more:empty { display: none; }
+
 /* Camera ------------------------------------------------------------------ */
 .camera { position: relative; overflow: hidden; background: #000; }
 .camera video, .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .overlay, .corners { position: absolute; inset: 0; touch-action: none; }
 .shade { fill: #0a120f8c; }
 .ring { fill: none; stroke: var(--sulphur); stroke-width: 4; filter: drop-shadow(0 0 7px var(--sulphur)); }
-.lead { stroke: var(--sulphur); stroke-width: 2; }
+.lead { fill: none; stroke: var(--sulphur); stroke-width: 2; stroke-linejoin: round; }
 .tag { height: 100%; border: 2px solid var(--sulphur); padding: 0.25rem 0.55rem; background: var(--plaster); border-radius: 4px; display: grid; align-content: center; font-size: 0.82rem; line-height: 1.2; }
 .tag > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .corners { pointer-events: none; }

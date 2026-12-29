@@ -1,53 +1,31 @@
-import { useEffect, useState } from "react";
-import { api } from "../api";
-import { errorText, euros, useI18n } from "../i18n";
+import { euros, useI18n } from "../i18n";
 import { type Cellar, type Colour, COLOURS, type Recommendation, type RecommendIn, type Suggestion } from "../types";
 import { Choices, LifeLine, Message, StatusTag, wineSubtitle, wineTitle } from "./ui";
 
 const BUDGETS = [10, 20, 40, 80];
-/** More rings than this and the camera view stops being helpful. */
-const SHOWN = 4;
 
 export function ChooseView({
-  cellar, keepAbove, onOpen, onShow,
+  cellar, query, onQuery, result, error, keepAbove, onOpen, onShow,
 }: {
   cellar: Cellar;
+  query: RecommendIn;
+  onQuery: (query: RecommendIn) => void;
+  result: Recommendation | null;
+  error: string;
   keepAbove: number;
   onOpen: (bottleId: number) => void;
-  onShow: (bottleIds: number[], where: "cellar" | "camera") => void;
+  /** The best ones, in the 3D view or through the camera. */
+  onShow: (where: "cellar" | "camera") => void;
 }) {
   const { t, lang } = useI18n();
-  const [query, setQuery] = useState<RecommendIn>({ dish: "", colours: [], max_price: null, occasion: "everyday" });
-  const [result, setResult] = useState<Recommendation | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let current = true;
-    const timer = setTimeout(async () => {
-      try {
-        const answer = await api.recommend(query);
-        if (current) {
-          setResult(answer);
-          setError("");
-        }
-      } catch (e) {
-        if (current) setError(errorText(t, e));
-      }
-    }, 450);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [query, cellar, t]);
-
   const wines = new Map(cellar.wines.map((w) => [w.id, w]));
   const bottles = new Map(cellar.bottles.map((b) => [b.id, b]));
   const racks = new Map(cellar.racks.map((r) => [r.id, r]));
   const toggleColour = (c: Colour | null) =>
-    setQuery((q) => ({
-      ...q,
-      colours: c === null ? [] : q.colours.includes(c) ? q.colours.filter((x) => x !== c) : [...q.colours, c],
-    }));
+    onQuery({
+      ...query,
+      colours: c === null ? [] : query.colours.includes(c) ? query.colours.filter((x) => x !== c) : [...query.colours, c],
+    });
 
   const row = (s: Suggestion, held = false) => {
     const wine = wines.get(s.wine_id);
@@ -81,11 +59,6 @@ export function ChooseView({
   };
 
   const labels = result && (lang === "fr" ? result.dish_labels_fr : result.dish_labels_en);
-  // One bottle of each of the best wines, not every bottle of the first one.
-  const top = (result?.suggestions ?? [])
-    .map((s) => s.bottle_ids.find((id) => bottles.get(id)?.rack_id != null))
-    .filter((id) => id !== undefined)
-    .slice(0, SHOWN);
   return (
     <main className="page">
       <label className="ask">
@@ -96,7 +69,7 @@ export function ChooseView({
           placeholder={t.dishPlaceholder}
           maxLength={200}
           enterKeyHint="search"
-          onChange={(e) => setQuery({ ...query, dish: e.target.value })}
+          onChange={(e) => onQuery({ ...query, dish: e.target.value })}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />
       </label>
@@ -110,13 +83,13 @@ export function ChooseView({
         label={t.budget}
         options={[{ value: null as number | null, label: t.anyPrice }, ...BUDGETS.map((n) => ({ value: n as number | null, label: t.upTo(n) }))]}
         value={query.max_price}
-        onChange={(max_price) => setQuery({ ...query, max_price })}
+        onChange={(max_price) => onQuery({ ...query, max_price })}
       />
       <Choices
         label={t.occasion}
         options={[{ value: "everyday" as const, label: t.everyday }, { value: "special" as const, label: t.special }]}
         value={query.occasion}
-        onChange={(occasion) => setQuery({ ...query, occasion })}
+        onChange={(occasion) => onQuery({ ...query, occasion })}
       />
       {error && <Message>{error}</Message>}
       {result && (
@@ -124,10 +97,10 @@ export function ChooseView({
           {result.dish_understood === false && <p className="hint">{t.dishUnknown}</p>}
           <h2>{labels?.length ? t.forDish(labels.join(", ")) : t.toDrinkFirst}</h2>
           {result.dish_source === "ai" && <p className="hint">{t.aiDish}</p>}
-          {top.length > 0 && (
+          {result.suggestions.some((x) => x.bottle_ids.some((id) => bottles.get(id)?.rack_id != null)) && (
             <div className="actions">
-              <button className="primary" onClick={() => onShow(top, "camera")}>{t.findCamera}</button>
-              <button onClick={() => onShow(top, "cellar")}>{t.showIn3d}</button>
+              <button className="primary" onClick={() => onShow("camera")}>{t.findCamera}</button>
+              <button onClick={() => onShow("cellar")}>{t.showIn3d}</button>
             </div>
           )}
           {result.suggestions.length ? <ol className="suggestions">{result.suggestions.map((s) => row(s))}</ol> : <p>{t.noMatch}</p>}

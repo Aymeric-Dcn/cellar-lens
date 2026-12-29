@@ -1,9 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { isUnknown, similarNeighbours } from "../lib/groups";
-import { CellarScene } from "../scene/CellarScene";
+import { type Pick, SHOWN } from "../lib/guide";
+import { CellarScene, type Spot } from "../scene/CellarScene";
 import type { Cellar, Rack, Slot } from "../types";
+import { DishBar, GuideCard, NameTags } from "./Guide";
 import { Choices } from "./ui";
+
+/** Screen height hidden by the card with the arrows. */
+const CARD = 190;
+
+/** Bottles to walk through, and the one we are at. */
+export interface Guide {
+  picks: Pick[];
+  title: string;
+  note: string;
+  at: number | null;
+  onStep: (at: number | null) => void;
+  onList?: () => void;
+}
 
 export interface Selection {
   slot: Slot | null;
@@ -20,7 +35,7 @@ function prefersScan() {
 }
 
 export function CellarView({
-  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
+  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onClearHighlight, dish, onDish, guide, onEditRack, onAddRack,
 }: {
   cellar: Cellar;
   place: string;
@@ -38,6 +53,9 @@ export function CellarView({
   onEmpty: (bottleIds: number[]) => void;
   onHighlightSoon: () => void;
   onClearHighlight: () => void;
+  dish: string;
+  onDish: (dish: string) => void;
+  guide: Guide | null;
   onEditRack: (rack: Rack) => void;
   onAddRack: () => void;
 }) {
@@ -104,12 +122,28 @@ export function CellarView({
   }, [real, version]);
   useEffect(() => scene.current?.setHighlight(highlight), [highlight]);
   useEffect(() => scene.current?.setPicked(picked), [picked]);
-  useEffect(() => scene.current?.setInset(inset), [inset]);
+  const stop = guide && guide.at !== null ? guide.picks[guide.at] : undefined;
+  useEffect(() => scene.current?.setInset(inset || (stop ? CARD : 0)), [inset, stop]);
   useEffect(() => scene.current?.face(facing), [facing, cellar]);
   useEffect(() => {
-    scene.current?.focus(selection?.slot ?? null, selection?.bottleId ?? null);
+    const { bottle } = stop ?? {};
+    const there = bottle ? { rack_id: bottle.rack_id!, row: bottle.row!, col: bottle.col! } : null;
+    scene.current?.focus(selection ? selection.slot : there, (selection ? selection.bottleId : bottle?.id) ?? null);
     // A new cellar rebuilds the racks, so the pulled bottle has to come out again.
-  }, [selection, cellar]);
+  }, [selection, cellar, stop]);
+
+  /** Names are for the view of the whole cellar: up close, the card tells which bottle it is. */
+  const named = useMemo(() => {
+    if (!guide || selection || picked || stop || no3d) return [];
+    const here = new Set(cellar.racks.map((r) => r.id));
+    return guide.picks.filter((p) => here.has(p.bottle.rack_id!)).slice(0, SHOWN);
+  }, [guide?.picks, selection, picked, stop, no3d, cellar]);
+  const [view, setView] = useState<{ spots: Spot[]; width: number; height: number }>({ spots: [], width: 1, height: 1 });
+  useEffect(() => {
+    const { clientWidth: width, clientHeight: height } = host.current!;
+    const tell = (spots: Spot[]) => setView({ spots, width: host.current?.clientWidth ?? width, height: host.current?.clientHeight ?? height });
+    scene.current?.watch(named.map((p) => p.bottle.id), named.length ? tell : null);
+  }, [named]);
 
   const soon = cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id);
   const all = cellar.bottles.filter((b) => !b.opened_at);
@@ -123,7 +157,22 @@ export function CellarView({
   const unknown = inside.filter((b) => b.wine_id === null).length;
   return (
     <div className="cellar">
-      <div ref={host} className="scene" role="img" aria-label={t.cellar} />
+      <div
+        ref={host}
+        className="scene"
+        role="img"
+        aria-label={t.cellar}
+        // Touching the cellar puts the keyboard away.
+        onPointerDown={() => (document.activeElement as HTMLElement | null)?.blur()}
+      />
+      {named.length > 0 && guide && (
+        <NameTags
+          picks={guide.picks}
+          spots={view.spots.filter((s) => named.some((p) => p.bottle.id === s.id))}
+          size={view}
+          onOpen={guide.onStep}
+        />
+      )}
       {no3d && cellar.racks.length > 0 && !selection && (
         <div className="notice" role="alert">
           <h1>{t.no3d}</h1>
@@ -145,13 +194,23 @@ export function CellarView({
                 {all.length > inside.length && <small>{t.plusEmpty(all.length - inside.length)}</small>}
                 {unknown > 0 && <small>{t.toIdentify(unknown)}</small>}
               </p>
-              {highlight ? (
+              {highlight || guide ? (
                 <button onClick={onClearHighlight}>{t.clearHighlight}</button>
               ) : (
                 soonCount > 0 && <button className="soon" onClick={onHighlightSoon}>{t.drinkSoonCount(soonCount)}</button>
               )}
             </div>
-            <div className="racks-panel">
+            {!picked && !stop && inside.some((b) => b.wine_id !== null) && <DishBar dish={dish} onDish={onDish} />}
+            {guide && !picked && (
+              <GuideCard
+                {...guide}
+                cellar={everything}
+                place={shown}
+                onOpen={() => stop && onSelect({ bottleId: stop.bottle.id, slot: { rack_id: stop.bottle.rack_id!, row: stop.bottle.row!, col: stop.bottle.col! } })}
+                onPlace={onPlace}
+              />
+            )}
+            <div className="racks-panel" hidden={!!guide && !picked}>
               {!rack && !picked && (places.length > 1 || (version && !no3d)) && (
                 <div className="view-switch">
                   {places.length > 1 && (
