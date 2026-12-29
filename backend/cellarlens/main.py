@@ -1,5 +1,7 @@
 """Application factory. Run with: uvicorn cellarlens.main:create_app --factory"""
 
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -19,7 +21,20 @@ class LoginIn(BaseModel):
 
 def create_app(settings: Settings | None = None, ai: AIProvider | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="CellarLens", version="0.1.0", docs_url="/api/docs", redoc_url=None)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Only when really serving: the importer builds an app too.
+        app.state.completion.resume()
+        yield
+
+    app = FastAPI(
+        title="CellarLens",
+        version="0.1.0",
+        docs_url="/api/docs",
+        redoc_url=None,
+        lifespan=lifespan,
+    )
     app.state.settings = settings
     app.state.sessions = make_sessions(make_engine(settings.data_dir))
     app.state.photo_dir = settings.data_dir / "photos"

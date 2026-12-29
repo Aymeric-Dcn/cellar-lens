@@ -4,6 +4,7 @@ It takes ten seconds or more per wine: far longer than a phone stays awake, or
 connected. So the phone only starts the work, and may leave.
 """
 
+import json
 import logging
 import threading
 from pathlib import Path
@@ -79,6 +80,8 @@ def _uncut(wine: Wine) -> bool:
 class Completion:
     def __init__(self, sessions: sessionmaker[Session], ai: AIProvider | None, folder: Path):
         self.sessions, self.ai, self.folder = sessions, ai, folder
+        # What is left to do, so that a restart carries on instead of paying twice.
+        self.agenda = folder.parent / "completion.json"
         self.lock = threading.Lock()
         self.stopping = threading.Event()
         self.thread: threading.Thread | None = None
@@ -96,12 +99,22 @@ class Completion:
             "failed": self.failed,
         }
 
-    def start(self) -> None:
+    def resume(self) -> None:
+        """Carry on with what a restart interrupted."""
+        try:
+            todo = json.loads(self.agenda.read_text())
+        except (OSError, ValueError):
+            return
+        if todo and self.ai and self.ai.can_value:
+            self.start(todo)
+
+    def start(self, todo: list[int] | None = None) -> None:
         with self.lock:
             if self.thread and self.thread.is_alive():
                 return
-            with self.sessions() as session:
-                todo = to_complete(session)
+            if todo is None:
+                with self.sessions() as session:
+                    todo = to_complete(session)
             self.stopping.clear()
             self.done, self.total, self.not_found, self.failed = 0, len(todo), [], False
             self.thread = threading.Thread(target=self._run, args=(todo,), daemon=True)
@@ -112,9 +125,10 @@ class Completion:
 
     def _run(self, todo: list[int]) -> None:
         failures = 0
-        for wine_id in todo:
+        for i, wine_id in enumerate(todo):
             if self.stopping.is_set():
-                return
+                break
+            self.agenda.write_text(json.dumps(todo[i:]))
             try:
                 self._complete(wine_id)
                 failures = 0
@@ -123,8 +137,9 @@ class Completion:
                 failures += 1
                 if failures == MAX_FAILURES:
                     self.failed = True
-                    return
+                    break
             self.done += 1
+        self.agenda.unlink(missing_ok=True)
 
     def _complete(self, wine_id: int) -> None:
         with self.sessions() as session:
