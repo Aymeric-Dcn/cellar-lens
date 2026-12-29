@@ -1,0 +1,206 @@
+import { type ReactNode, useState } from "react";
+import { api } from "../api";
+import { errorText, euros, useI18n } from "../i18n";
+import type { Bottle, Cellar, Slot, Wine, WineIn } from "../types";
+import { PhotoButton } from "./PhotoButton";
+import { sameSlot, SlotPicker } from "./SlotPicker";
+import { Choices, Field, LifeLine, Message, NumberField, Sheet, StatusTag, wineSubtitle, wineTitle } from "./ui";
+import { WineForm } from "./WineForm";
+
+type Mode = "view" | "open" | "move" | "edit" | "more";
+
+export function BottleSheet({
+  cellar, bottle, wine, onClose, onChanged, onHeight,
+}: {
+  cellar: Cellar;
+  bottle: Bottle;
+  wine: Wine;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onHeight?: (pixels: number) => void;
+}) {
+  const { t, lang } = useI18n();
+  const [mode, setMode] = useState<Mode>("view");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const rack = cellar.racks.find((r) => r.id === bottle.rack_id);
+
+  async function run(action: () => Promise<unknown>, then?: () => void) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      await onChanged();
+      setMode("view");
+      then?.();
+    } catch (e) {
+      setError(errorText(t, e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const views: Record<Mode, () => ReactNode> = {
+    view: () => (
+      <>
+        <div className="facts">
+          <StatusTag status={wine.status} />
+          <span>{t[wine.colour]}</span>
+          {wine.price !== null && <span>{euros(lang, wine.price)}</span>}
+        </div>
+        <LifeLine years={wine} status={wine.status} year={cellar.year} />
+        <p>
+          {t.drinkBetween(wine.drink_from, wine.drink_to)}, {t.best(wine.peak_from, wine.peak_to)}.{" "}
+          <small>{t[`source_${wine.window_source}`]}.</small>
+        </p>
+        <div className="photos">
+          <PhotoFrame label={t.labelPhoto} ids={wine.photo_ids} owner={{ wine_id: wine.id }} run={run} busy={busy} />
+          <PhotoFrame label={t.placePhoto} ids={bottle.photo_ids} owner={{ bottle_id: bottle.id }} run={run} busy={busy} />
+        </div>
+        <p className="where">
+          {rack ? t.slotName(rack.name, bottle.row! + 1, bottle.col! + 1) : bottle.opened_at ? t.opened : t.unplaced}
+        </p>
+        {wine.grapes.length > 0 && <p className="hint">{wine.grapes.join(", ")}</p>}
+        {wine.notes && <p className="notes">{wine.notes}</p>}
+        {bottle.opened_at ? (
+          <>
+            {bottle.rating && <p>{t.rating}: {bottle.rating}/5</p>}
+            {bottle.tasting_note && <p className="notes">{bottle.tasting_note}</p>}
+            <button disabled={busy} onClick={() => run(() => api.restoreBottle(bottle.id))}>{t.undo}</button>
+          </>
+        ) : (
+          <>
+            <button className="primary" onClick={() => setMode("open")}>{t.open}</button>
+            <div className="actions">
+              {cellar.racks.length > 0 && <button onClick={() => setMode("move")}>{rack ? t.move : t.place}</button>}
+              <button onClick={() => setMode("more")}>{t.addMore}</button>
+              <button onClick={() => setMode("edit")}>{t.edit}</button>
+            </div>
+          </>
+        )}
+      </>
+    ),
+    open: () => <OpenForm busy={busy} onSave={(rating, note) => run(() => api.openBottle(bottle.id, rating, note), onClose)} />,
+    move: () => (
+      <>
+        <SlotPicker
+          cellar={cellar}
+          allowTaken
+          value={rack ? [{ rack_id: rack.id, row: bottle.row!, col: bottle.col! }] : []}
+          onToggle={(slot) => !busy && run(() => api.moveBottle(bottle.id, slot))}
+        />
+        {rack && <button disabled={busy} onClick={() => run(() => api.moveBottle(bottle.id, null))}>{t.unplaced}</button>}
+      </>
+    ),
+    more: () => <MoreBottles cellar={cellar} busy={busy} onSave={(slots, loose) => run(() => api.addBottles(wine.id, slots, loose))} />,
+    edit: () => (
+      <WineForm
+        initial={editable(wine)}
+        suggested={wine}
+        submit={t.save}
+        busy={busy}
+        onSubmit={(body) => run(() => api.updateWine(wine.id, body))}
+      >
+        <button
+          type="button"
+          className="danger"
+          disabled={busy}
+          onClick={() => confirm(t.deleteWineAsk) && run(() => api.deleteWine(wine.id), onClose)}
+        >
+          {t.deleteWine}
+        </button>
+      </WineForm>
+    ),
+  };
+
+  return (
+    <Sheet title={wineTitle(wine)} onClose={onClose} onHeight={onHeight} tall={mode === "edit"}>
+      <p className="subtitle">{wineSubtitle(wine)}</p>
+      {views[mode]()}
+      {error && <Message>{error}</Message>}
+      {mode !== "view" && <button className="quiet" onClick={() => setMode("view")}>{t.back}</button>}
+    </Sheet>
+  );
+}
+
+function editable(wine: Wine): WineIn {
+  const { producer, name, appellation, region, country, vintage, colour, grapes, price, notes } = wine;
+  const { drink_from, peak_from, peak_to, drink_to } = wine;
+  // The AI's estimate cannot be worked out again from the form, so it is kept as years.
+  const keep = wine.window_source === "manual" || wine.window_source === "ai";
+  const window = keep ? { drink_from, peak_from, peak_to, drink_to } : null;
+  return { producer, name, appellation, region, country, vintage, colour, grapes, price, notes, window };
+}
+
+function PhotoFrame({
+  label, ids, owner, run, busy,
+}: {
+  label: string;
+  ids: number[];
+  owner: { wine_id: number } | { bottle_id: number };
+  run: (action: () => Promise<unknown>) => void;
+  busy: boolean;
+}) {
+  const { t } = useI18n();
+  const id = ids.at(-1);
+  return (
+    <figure>
+      <figcaption>{label}</figcaption>
+      {id === undefined ? (
+        <PhotoButton className="photo-empty" disabled={busy} onPhoto={(p) => run(() => api.addPhoto(owner, p))} onError={(e) => run(() => Promise.reject(e))}>
+          {t.takePhoto}
+        </PhotoButton>
+      ) : (
+        <>
+          <a href={api.photoUrl(id)} target="_blank" rel="noreferrer"><img src={api.photoUrl(id)} alt={label} /></a>
+          <button className="quiet" disabled={busy} onClick={() => run(() => api.deletePhoto(id))}>{t.removePhoto}</button>
+        </>
+      )}
+    </figure>
+  );
+}
+
+function OpenForm({ busy, onSave }: { busy: boolean; onSave: (rating: number | null, note: string) => void }) {
+  const { t } = useI18n();
+  const [rating, setRating] = useState<number | null>(null);
+  const [note, setNote] = useState("");
+  return (
+    <>
+      <h3>{t.openAsk}</h3>
+      <div className="field">
+        <span>{t.rating}</span>
+        <Choices
+          label={t.rating}
+          options={[1, 2, 3, 4, 5].map((n) => ({ value: n as number | null, label: String(n) }))}
+          value={rating}
+          onChange={(n) => setRating(n === rating ? null : n)}
+        />
+      </div>
+      <Field label={t.tasting}>
+        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <button className="primary" disabled={busy} onClick={() => onSave(rating, note)}>{t.confirmOpen}</button>
+    </>
+  );
+}
+
+function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; onSave: (slots: Slot[], loose: number) => void }) {
+  const { t } = useI18n();
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [loose, setLoose] = useState(0);
+  const count = slots.length + loose;
+  return (
+    <>
+      <p className="hint">{t.whereHint}</p>
+      <SlotPicker
+        cellar={cellar}
+        value={slots}
+        onToggle={(s) =>
+          setSlots((all) => (all.some((o) => sameSlot(o, s)) ? all.filter((o) => !sameSlot(o, s)) : [...all, s]))
+        }
+      />
+      <NumberField label={t.unplacedCount} value={loose} min={0} max={200} step={1} onChange={(v) => setLoose(v ?? 0)} />
+      <button className="primary" disabled={busy || !count} onClick={() => onSave(slots, loose)}>{t.addBottles(count)}</button>
+    </>
+  );
+}
