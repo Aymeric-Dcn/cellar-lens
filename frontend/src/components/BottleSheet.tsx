@@ -3,14 +3,14 @@ import { api } from "../api";
 import { errorText, euros, useI18n } from "../i18n";
 import type { Bottle, Cellar, Slot, Wine, WineIn } from "../types";
 import { PhotoButton } from "./PhotoButton";
-import { sameSlot, SlotPicker } from "./SlotPicker";
+import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
 import { Choices, Field, LifeLine, Message, NumberField, Sheet, StatusTag, wineSubtitle, wineTitle } from "./ui";
 import { WineForm } from "./WineForm";
 
 type Mode = "view" | "open" | "move" | "edit" | "more";
 
 export function BottleSheet({
-  cellar, bottle, wine, onClose, onChanged, onHeight,
+  cellar, bottle, wine, onClose, onChanged, onHeight, left, onNext,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -18,6 +18,9 @@ export function BottleSheet({
   onClose: () => void;
   onChanged: () => Promise<void>;
   onHeight?: (pixels: number) => void;
+  /** Right after identifying: how many are left, and where to go next. */
+  left?: number;
+  onNext?: () => void;
 }) {
   const { t, lang } = useI18n();
   const [mode, setMode] = useState<Mode>("view");
@@ -43,6 +46,7 @@ export function BottleSheet({
   const views: Record<Mode, () => ReactNode> = {
     view: () => (
       <>
+        {onNext && <button className="primary" onClick={onNext}>{t.nextToIdentify(left ?? 0)}</button>}
         <div className="facts">
           <StatusTag status={wine.status} />
           <span>{t[wine.colour]}</span>
@@ -196,9 +200,8 @@ function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; 
         cellar={cellar}
         allowUnidentified
         value={slots}
-        onToggle={(s) =>
-          setSlots((all) => (all.some((o) => sameSlot(o, s)) ? all.filter((o) => !sameSlot(o, s)) : [...all, s]))
-        }
+        onToggle={(s) => setSlots((all) => toggleSlot(all, s))}
+        onArea={(area) => setSlots((all) => [...all, ...area.filter((s) => !all.some((o) => sameSlot(o, s)))])}
       />
       <NumberField label={t.unplacedCount} value={loose} min={0} max={200} step={1} onChange={(v) => setLoose(v ?? 0)} />
       <button className="primary" disabled={busy || !count} onClick={() => onSave(slots, loose)}>{t.addBottles(count)}</button>
@@ -208,10 +211,14 @@ function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; 
 
 /** A bottle seen in the rack whose label nobody has read yet. */
 export function UnknownBottleSheet({
-  cellar, bottle, onClose, onChanged, onIdentify, onHeight,
+  cellar, bottle, group, whole, onWhole, onClose, onChanged, onIdentify, onHeight,
 }: {
   cellar: Cellar;
   bottle: Bottle;
+  /** Bottles that look the same around this one, itself included. */
+  group: Bottle[];
+  whole: boolean;
+  onWhole: (whole: boolean) => void;
   onClose: () => void;
   onChanged: () => Promise<void>;
   onIdentify: () => void;
@@ -235,8 +242,16 @@ export function UnknownBottleSheet({
         />
       ) : (
         <>
-          <p className="hint">{t.unknownHint}</p>
-          <button className="primary" onClick={onIdentify}>{t.identify}</button>
+          {group.length > 1 && (
+            <Choices
+              label={t.identify}
+              options={[{ value: true as boolean, label: t.wholeGroup(group.length) }, { value: false as boolean, label: t.onlyThis }]}
+              value={whole}
+              onChange={onWhole}
+            />
+          )}
+          <p className="hint">{group.length > 1 ? t.groupHint : t.unknownHint}</p>
+          <button className="primary" onClick={onIdentify}>{t.identifyCount(whole ? group.length : 1)}</button>
           <div className="actions">
             <button onClick={() => setMoving(true)}>{t.move}</button>
             <button className="danger" onClick={() => run(() => api.deleteBottle(bottle.id))}>{t.notThere}</button>

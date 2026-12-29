@@ -10,11 +10,12 @@ import { MarkerPrint } from "./components/MarkerPrint";
 import { RackSheet } from "./components/RackSheet";
 import { Message, Sheet } from "./components/ui";
 import { errorText, useI18n } from "./i18n";
+import { nextUnknown, similarNeighbours } from "./lib/groups";
 import type { Cellar, Rack, Session, Slot } from "./types";
 
 const TABS = ["cellar", "choose", "camera", "bottles"] as const;
 type Tab = (typeof TABS)[number];
-type Panel = { kind: "add"; slot: Slot | null } | { kind: "rack"; rack: Rack | null } | null;
+type Panel = { kind: "add"; slots: Slot[] } | { kind: "rack"; rack: Rack | null } | null;
 
 const REFRESH_MS = 15_000;
 
@@ -30,6 +31,9 @@ export function App() {
   const [lit, setLit] = useState<"chosen" | "soon" | null>(null);
   const [printing, setPrinting] = useState<Rack | null>(null);
   const [inset, setInset] = useState(0);
+  const [whole, setWhole] = useState(true);
+  /** Set while going through the bottles to identify, one group after the other. */
+  const [touring, setTouring] = useState(false);
   const latest = useRef("");
 
   const refresh = useCallback(async () => {
@@ -67,12 +71,19 @@ export function App() {
     };
   }, [signedIn, refresh]);
 
+  const group = useMemo(() => {
+    const start = cellar?.bottles.find((b) => b.id === selection?.bottleId);
+    return start && start.wine_id === null ? similarNeighbours(cellar!.bottles, start) : [];
+  }, [cellar, selection]);
+  const chosenGroup = whole ? group : group.slice(0, 1);
+
   const highlight = useMemo(() => {
+    if (whole && group.length > 1) return new Set(group.map((b) => b.id));
     if (!lit || !cellar) return null;
     if (lit === "chosen") return new Set(chosen);
     const soon = new Set(cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id));
     return new Set(cellar.bottles.filter((b) => b.wine_id !== null && soon.has(b.wine_id)).map((b) => b.id));
-  }, [lit, chosen, cellar]);
+  }, [lit, chosen, cellar, group, whole]);
 
   if (session && !session.signed_in)
     return <SignIn onDone={() => api.session().then(setSession, () => setOffline(true))} />;
@@ -86,7 +97,9 @@ export function App() {
     setTab(next);
     setSelection(null);
     setPanel(null);
+    setTouring(false);
   };
+  const next = touring && bottle ? nextUnknown(cellar, bottle) : null;
   const slotOf = (id: number): Selection => {
     const b = cellar.bottles.find((x) => x.id === id);
     const placed = b && b.rack_id !== null && !b.opened_at;
@@ -127,7 +140,7 @@ export function App() {
 
       <nav aria-label="CellarLens">
         {TABS.slice(0, 2).map((name) => <TabButton key={name} name={name} current={tab} go={go} />)}
-        <button className="add" aria-label={t.add} onClick={() => setPanel({ kind: "add", slot: null })}>+</button>
+        <button className="add" aria-label={t.add} onClick={() => setPanel({ kind: "add", slots: [] })}>+</button>
         {TABS.slice(2).map((name) => <TabButton key={name} name={name} current={tab} go={go} />)}
       </nav>
 
@@ -140,6 +153,8 @@ export function App() {
           onClose={() => setSelection(null)}
           onChanged={refresh}
           onHeight={setInset}
+          left={cellar.bottles.filter((b) => b.wine_id === null && !b.opened_at).length}
+          onNext={next ? () => setSelection(slotOf(next.id)) : undefined}
         />
       )}
       {!panel && bottle && !wine && (
@@ -147,23 +162,29 @@ export function App() {
           key={bottle.id}
           cellar={cellar}
           bottle={bottle}
+          group={group}
+          whole={whole}
+          onWhole={setWhole}
           onClose={() => setSelection(null)}
           onChanged={refresh}
-          onIdentify={() => setPanel({ kind: "add", slot: selection!.slot })}
+          onIdentify={() => {
+            setTouring(true);
+            setPanel({ kind: "add", slots: chosenGroup.flatMap((b) => slotOf(b.id).slot ?? []) });
+          }}
           onHeight={setInset}
         />
       )}
       {!panel && emptyRack && (
         <Sheet title={t.emptySlot} onClose={() => setSelection(null)} onHeight={setInset}>
           <p className="where">{t.slotName(emptyRack.name, selection.slot!.row + 1, selection.slot!.col + 1)}</p>
-          <button className="primary" onClick={() => setPanel({ kind: "add", slot: selection.slot })}>{t.addHere}</button>
+          <button className="primary" onClick={() => setPanel({ kind: "add", slots: [selection.slot!] })}>{t.addHere}</button>
         </Sheet>
       )}
       {panel?.kind === "add" && (
         <AddSheet
           cellar={cellar}
           hasAi={session.ai}
-          slot={panel.slot}
+          initialSlots={panel.slots}
           onClose={() => setPanel(null)}
           onAdded={async (next) => {
             await refresh();

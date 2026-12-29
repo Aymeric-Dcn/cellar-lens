@@ -4,17 +4,18 @@ import { errorText, useI18n } from "../i18n";
 import type { Cellar, LabelDraft, Slot, WineIn } from "../types";
 import type { Selection } from "./CellarView";
 import { PhotoButton } from "./PhotoButton";
-import { sameSlot, SlotPicker } from "./SlotPicker";
-import { Message, NumberField, Sheet } from "./ui";
+import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
+import { Field, Message, NumberField, Sheet, wineSubtitle, wineTitle } from "./ui";
 import { emptyWine, WineForm } from "./WineForm";
 
 /** Photo of the label, check the details, tap the slots. */
 export function AddSheet({
-  cellar, hasAi, slot, onClose, onAdded,
+  cellar, hasAi, initialSlots, onClose, onAdded,
 }: {
   cellar: Cellar;
   hasAi: boolean;
-  slot: Slot | null;
+  /** Slots chosen before opening, for instance a group of identical bottles. */
+  initialSlots: Slot[];
   onClose: () => void;
   onAdded: (selection: Selection) => Promise<void>;
 }) {
@@ -22,9 +23,10 @@ export function AddSheet({
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [draft, setDraft] = useState<LabelDraft | null>(null);
   const [byHand, setByHand] = useState(false);
+  const [existing, setExisting] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [slots, setSlots] = useState<Slot[]>(slot ? [slot] : []);
+  const [slots, setSlots] = useState<Slot[]>(initialSlots);
   const [loose, setLoose] = useState(cellar.racks.length ? 0 : 1);
   const previews = useMemo(() => photos.map((p) => URL.createObjectURL(p)), [photos]);
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
@@ -68,23 +70,75 @@ export function AddSheet({
     }
   }
 
+  /** Same wine as one already entered: no photo, no form. */
+  async function saveExisting(id: number) {
+    setBusy(true);
+    setError("");
+    try {
+      const bottles = await api.addBottles(id, slots, loose);
+      await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null });
+    } catch (e) {
+      setError(errorText(t, e));
+      setBusy(false);
+    }
+  }
+
+  const picker = (
+    <fieldset>
+      <legend>{t.where}</legend>
+      {cellar.racks.length > 0 && (
+        <p className="hint">{cellar.bottles.some((b) => b.wine_id === null) ? t.whereHintKnown : t.whereHint}</p>
+      )}
+      <SlotPicker
+        cellar={cellar}
+        allowUnidentified
+        value={slots}
+        onToggle={(s) => setSlots((all) => toggleSlot(all, s))}
+        onArea={(area) => setSlots((all) => [...all, ...area.filter((s) => !all.some((o) => sameSlot(o, s)))])}
+      />
+      {slots.length > 1 && (
+        <button type="button" className="quiet" onClick={() => setSlots([])}>{t.clearSlots(slots.length)}</button>
+      )}
+      <NumberField label={t.unplacedCount} value={loose} min={0} max={200} step={1} onChange={(v) => setLoose(v ?? 0)} />
+    </fieldset>
+  );
   const count = slots.length + loose;
-  const showForm = byHand || draft || (photos.length > 0 && !hasAi);
+  const showForm = existing === null && (byHand || draft || (photos.length > 0 && !hasAi));
   return (
     <Sheet title={draft ? t.check : t.add} onClose={onClose} tall>
+      {initialSlots.length > 1 && <p className="where">{t.forGroup(slots.length)}</p>}
+      {!photos.length && !showForm && cellar.wines.length > 0 && (
+        <Field label={t.sameWine}>
+          <select value={existing ?? ""} onChange={(e) => setExisting(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">{t.newWine}</option>
+            {[...cellar.wines].reverse().map((w) => (
+              <option key={w.id} value={w.id}>{[wineTitle(w), wineSubtitle(w)].filter(Boolean).join(", ")}</option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {existing !== null && (
+        <>
+          {picker}
+          {error && <Message>{error}</Message>}
+          <button className="primary" disabled={busy || count === 0} onClick={() => saveExisting(existing)}>
+            {t.addBottles(count)}
+          </button>
+        </>
+      )}
       {previews.length > 0 && (
         <div className="shots">{previews.map((url) => <img key={url} src={url} alt={t.labelPhoto} />)}</div>
       )}
-      {!busy && photos.length < 3 && (
+      {!busy && existing === null && photos.length < 3 && (
         <PhotoButton className={photos.length ? "" : "primary"} onPhoto={takePhoto} onError={() => setError(t.errOther)}>
           {photos.length ? t.addBack : t.scanLabel}
         </PhotoButton>
       )}
-      {!photos.length && !showForm && <p className="hint">{hasAi ? t.scanHint : t.noAi}</p>}
+      {!photos.length && !showForm && existing === null && <p className="hint">{hasAi ? t.scanHint : t.noAi}</p>}
       {busy && !showForm && <p className="hint" role="status">{t.reading}</p>}
-      {!showForm && !busy && <button onClick={() => setByHand(true)}>{t.fillByHand}</button>}
+      {!showForm && !busy && existing === null && <button onClick={() => setByHand(true)}>{t.fillByHand}</button>}
       {draft?.confidence === "low" && <Message>{t.lowConfidence}</Message>}
-      {error && !showForm && <Message>{error}</Message>}
+      {error && !showForm && existing === null && <Message>{error}</Message>}
       {showForm && (
         <WineForm
           // A new reading replaces what the form shows.
@@ -95,19 +149,7 @@ export function AddSheet({
           busy={busy || count === 0}
           onSubmit={save}
         >
-          <fieldset>
-            <legend>{t.where}</legend>
-            {cellar.racks.length > 0 && <p className="hint">{cellar.bottles.some((b) => b.wine_id === null) ? t.whereHintKnown : t.whereHint}</p>}
-            <SlotPicker
-              cellar={cellar}
-              allowUnidentified
-              value={slots}
-              onToggle={(s) =>
-                setSlots((all) => (all.some((o) => sameSlot(o, s)) ? all.filter((o) => !sameSlot(o, s)) : [...all, s]))
-              }
-            />
-            <NumberField label={t.unplacedCount} value={loose} min={0} max={200} step={1} onChange={(v) => setLoose(v ?? 0)} />
-          </fieldset>
+          {picker}
           {error && <Message>{error}</Message>}
         </WineForm>
       )}

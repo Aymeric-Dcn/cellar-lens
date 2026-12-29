@@ -39,7 +39,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .quiet { border-color: transparent; padding: 0 0.25rem; text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
 .danger { border-color: #a3271d; color: #a3271d; }
 
-input, textarea {
+input, textarea, select {
   width: 100%; min-height: 44px; padding: 0.5rem 0.75rem; border: 1.5px solid var(--ink-soft); border-radius: 6px;
   /* 16px or iPhones zoom in on focus */
   font: inherit; font-size: 1rem; color: inherit; background: #fff;
@@ -162,7 +162,10 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .small .picker-row { gap: 4px; margin-bottom: 4px; }
 .no-hole { flex: none; width: 40px; height: 40px; }
 .hole { flex: none; }
-.wine-unknown { --wine: repeating-linear-gradient(45deg, #8a938d 0 4px, #59625c 4px 8px); }
+.wine-unknown { --wine: #6d746f; }
+.hole.wine-unknown { border: 3px double #fff; background-clip: padding-box; }
+.hole.in-area { outline: 3px solid var(--sulphur); }
+.dragging { touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
 .hole.wine-unknown:disabled { opacity: 0.8; }
 .hole.card { background: #fff; border-radius: 3px; }
 .hole.gone { background: transparent; border-style: dashed; box-shadow: none; }

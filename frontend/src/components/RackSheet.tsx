@@ -78,9 +78,9 @@ export function RackSheet({
         </Field>
         <Choices
           label={t.material}
-          options={[{ value: "wood" as const, label: t.wood }, { value: "terracotta" as const, label: t.terracotta }]}
+          options={[{ value: "wood" as const, label: t.wood }, { value: "terracotta" as const, label: t.terracotta }, { value: "shelf" as const, label: t.shelf }, { value: "pile" as const, label: t.pile }]}
           value={form.material}
-          onChange={(material) => setForm({ ...form, material })}
+          onChange={(material) => setForm({ ...form, material, ...(material === "shelf" && form.slot_h_mm < 300 ? { slot_h_mm: 350 } : {}) })}
         />
         <div className="pair">
           {number("rows", t.rows, 1, 40)}
@@ -92,7 +92,7 @@ export function RackSheet({
         </label>
         <div className="pair">
           {number("slot_w_mm", t.slotWidth, 60, 400, "any")}
-          {number("slot_h_mm", t.slotHeight, 60, 400, "any")}
+          {number("slot_h_mm", t.slotHeight, 60, 800, "any")}
         </div>
         <p className="hint">{t.slotHint}</p>
         <details>
