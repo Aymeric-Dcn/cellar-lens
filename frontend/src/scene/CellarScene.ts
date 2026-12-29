@@ -34,6 +34,15 @@ interface Placed {
   matrix: THREE.Matrix4;
   standing: boolean;
 }
+/** Where a bottle shows on the screen, in pixels. */
+export interface Spot {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  /** False behind our back or outside of the screen: x and y then only tell which way to turn. */
+  seen: boolean;
+}
 interface Focus {
   slot: Slot;
   rack: Rack;
@@ -67,6 +76,7 @@ export class CellarScene {
   private readonly ring = new THREE.TorusGeometry(0.036, 0.0017, 6, 28);
   /** Around the bottles still to register. */
   private readonly pale = new THREE.MeshBasicMaterial({ color: "#ffffff" });
+  private watched: { ids: Set<number>; tell: (spots: Spot[]) => void } | null = null;
   private readonly glow = new THREE.MeshBasicMaterial({ color: "#f2d23a" });
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -227,6 +237,34 @@ export class CellarScene {
   setHighlight(ids: Set<number> | null) {
     this.highlighted = ids;
     this.paint();
+  }
+
+  /** Follow some bottles on the screen, after every drawing. */
+  watch(ids: number[], tell: ((spots: Spot[]) => void) | null) {
+    this.watched = tell && { ids: new Set(ids), tell };
+    this.invalidate();
+  }
+
+  private spots(ids: Set<number>): Spot[] {
+    const { clientWidth, clientHeight } = this.renderer.domElement;
+    const scale = clientHeight / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    return this.placed.flatMap(({ bottle, matrix, standing }) => {
+      if (!ids.has(bottle.id) || this.blocked.has(bottle.rack_id!)) return [];
+      const end = standing ? BOTTLE_LENGTH * 0.72 : bottle.flipped ? 0 : BOTTLE_LENGTH;
+      const at = new THREE.Vector3(0, end, 0).applyMatrix4(matrix);
+      const depth = -at.clone().applyMatrix4(this.camera.matrixWorldInverse).z;
+      at.project(this.camera);
+      const behind = depth < this.camera.near;
+      // Behind us, the projection comes out mirrored.
+      const side = behind ? -1 : 1;
+      return [{
+        id: bottle.id,
+        x: ((at.x * side + 1) / 2) * clientWidth,
+        y: ((1 - at.y * side) / 2) * clientHeight,
+        radius: behind ? 0 : (0.041 / depth) * scale,
+        seen: !behind && Math.abs(at.x) < 1 && Math.abs(at.y) < 1,
+      }];
+    });
   }
 
   /** In selection mode one finger circles bottles, and two still move the camera. */
@@ -894,7 +932,10 @@ export class CellarScene {
       this.frame = 0;
       for (const tick of this.animations) if (!tick(now)) this.animations.delete(tick);
       // Another tab is open: resizing draws again on the way back.
-      if (this.container.clientWidth) this.renderer.render(this.scene, this.camera);
+      if (this.container.clientWidth) {
+        this.renderer.render(this.scene, this.camera);
+        this.watched?.tell(this.spots(this.watched.ids));
+      }
       if (this.animations.size) this.invalidate();
     });
   }
