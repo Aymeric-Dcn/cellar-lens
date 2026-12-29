@@ -16,8 +16,15 @@ export interface TrackedRack {
 export type Frame = Pick<ImageData, "width" | "height" | "data">;
 
 export function findRacks(detector: AR.Detector, frame: Frame, racks: Rack[]): TrackedRack[] {
-  const pairs = new Map<Rack, Pair[]>();
+  // The black border has an outer and an inner outline, and both can be read as
+  // the same marker. The outer one is the printed size.
+  const outlines = new Map<number, AR.Marker>();
   for (const marker of detector.detect(frame)) {
+    const other = outlines.get(marker.id);
+    if (!other || perimeter(marker) > perimeter(other)) outlines.set(marker.id, marker);
+  }
+  const pairs = new Map<Rack, Pair[]>();
+  for (const marker of outlines.values()) {
     const owner = markerOwner(marker.id, racks);
     if (!owner) continue;
     const known = pairs.get(owner.rack) ?? [];
@@ -32,6 +39,13 @@ export function findRacks(detector: AR.Detector, frame: Frame, racks: Rack[]): T
     if (toFrame) found.push({ rack, toFrame, markers: list.length / 4 });
   }
   return found;
+}
+
+function perimeter({ corners }: AR.Marker): number {
+  return corners.reduce((sum, p, i) => {
+    const next = corners[(i + 1) % 4];
+    return sum + Math.hypot(next.x - p.x, next.y - p.y);
+  }, 0);
 }
 
 const HOLD_MS = 600;

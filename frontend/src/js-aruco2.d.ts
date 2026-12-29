@@ -3,12 +3,12 @@ declare module "js-aruco2" {
     x: number;
     y: number;
   }
-  export interface Marker {
-    id: number;
-    corners: [Corner, Corner, Corner, Corner];
-    hammingDistance: number;
-  }
   export namespace AR {
+    export interface Marker {
+      id: number;
+      corners: [Corner, Corner, Corner, Corner];
+      hammingDistance: number;
+    }
     class Dictionary {
       constructor(name: string);
       codeList: string[];
