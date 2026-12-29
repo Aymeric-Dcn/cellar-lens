@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from cellarlens.ai.base import AIError, Comparison, DishStyles, LabelReading, Value
+from cellarlens.ai.base import AIError, Comparison, DishStyles, LabelReading, Stage, Tasting, Value
 from cellarlens.config import Settings
 from cellarlens.main import create_app
 from fastapi.testclient import TestClient
@@ -33,6 +33,7 @@ class FakeAI:
         self.broken = False
         self.found = Value(80, 120, [{"url": "https://example.com", "title": "Shop"}])
         self.finds = []
+        self.tastings = []
         self.dish_calls = 0
 
     def read_label(self, photos):
@@ -56,6 +57,14 @@ class FakeAI:
         if self.broken:
             raise AIError("down")
         return self.found
+
+    def taste(self, wine, details, peak, language):
+        self.tastings.append((wine, details, peak, language))
+        if self.broken:
+            raise AIError("down")
+        stages = {s: Stage(look=s, nose=s, palate=s) for s in ("young", "mature", "old")}
+        words = {"summary": language, "ageing": "Slowly", "service": "Large glass"}
+        return Tasting(**stages, **words, serve_low=18, serve_high=-3)
 
     def discover(self, wine, details, owned):
         self.asked, self.owned = (wine, details), owned

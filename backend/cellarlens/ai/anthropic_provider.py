@@ -14,6 +14,7 @@ from .base import (
     PLACE_PROMPT,
     PRICE_READ_PROMPT,
     PRICE_SEARCH_PROMPT,
+    TASTING_PROMPT,
     AIError,
     Comparison,
     DishStyles,
@@ -22,6 +23,7 @@ from .base import (
     LabelPlace,
     LabelReading,
     PriceReading,
+    Tasting,
     Value,
     to_quad,
 )
@@ -65,6 +67,12 @@ class AnthropicProvider:
 
     def describe_dish(self, dish: str) -> DishStyles:
         return self._ask([{"type": "text", "text": DISH_PROMPT.format(dish=dish)}], DishStyles)
+
+    def taste(self, wine: str, details: str, peak: tuple[int, int], language: str) -> Tasting:
+        prompt = TASTING_PROMPT.format(
+            wine=wine, details=details, peak_from=peak[0], peak_to=peak[1], language=language
+        )
+        return self._ask([{"type": "text", "text": prompt}], Tasting)
 
     def value(self, wine: str) -> Value | None:
         """Search first, then read the notes: cited answers cannot follow a schema."""

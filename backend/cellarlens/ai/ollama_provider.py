@@ -11,12 +11,14 @@ from .base import (
     DISH_PROMPT,
     LABEL_PROMPT,
     PLACE_PROMPT,
+    TASTING_PROMPT,
     AIError,
     Comparison,
     DishStyles,
     Find,
     LabelPlace,
     LabelReading,
+    Tasting,
     Value,
     to_quad,
 )
@@ -45,6 +47,12 @@ class OllamaProvider:
 
     def describe_dish(self, dish: str) -> DishStyles:
         return self._ask(DISH_PROMPT.format(dish=dish), DishStyles)
+
+    def taste(self, wine: str, details: str, peak: tuple[int, int], language: str) -> Tasting:
+        prompt = TASTING_PROMPT.format(
+            wine=wine, details=details, peak_from=peak[0], peak_to=peak[1], language=language
+        )
+        return self._ask(prompt, Tasting)
 
     def value(self, wine: str) -> Value | None:
         raise AIError("A local model cannot look up prices")

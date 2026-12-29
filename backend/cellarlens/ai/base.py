@@ -87,6 +87,28 @@ class PriceReading(BaseModel):
     country: str = Field(description="Country, in French. Empty if unknown")
 
 
+class Stage(BaseModel):
+    look: str = Field(description="Colour and clarity in the glass, bubbles included. One sentence")
+    nose: str = Field(description="The aromas, from the first nose to after swirling. One or two")
+    palate: str = Field(description="Attack, body, acidity, tannins or sugar, finish. One or two")
+
+
+class Tasting(BaseModel):
+    summary: str = Field(description="The character of the wine, in one or two sentences")
+    young: Stage
+    mature: Stage
+    old: Stage
+    ageing: str = Field(
+        description="What time does to this wine and why: tannins, acidity, sugar, fruit. Two or "
+        "three sentences. Say so if it is not made to be kept"
+    )
+    serve_low: int = Field(description="Lowest serving temperature in Celsius")
+    serve_high: int = Field(description="Highest serving temperature in Celsius")
+    service: str = Field(
+        description="Decanting or not, how long before, young and old, and the glass. One or two"
+    )
+
+
 class Find(BaseModel):
     kind: Literal["close", "cheaper", "finer", "surprise"] = Field(
         description="close: nearly the same wine. cheaper: same taste for less. finer: a step up. "
@@ -159,6 +181,17 @@ Write no price that is not in the notes.
 Notes:
 {notes}"""
 
+TASTING_PROMPT = """You are a sommelier. Describe this wine to its owner, in {language}: {wine}.
+{details}
+Describe it at three ages: young (before {peak_from}), mature ({peak_from} to {peak_to}) and old \
+(after {peak_to}). Make the three clearly different: fresh fruit and firm structure first, then \
+what appears as it opens up, then what remains when it fades.
+Nobody has tasted this bottle: describe what such a wine is known to be, from its estate if you \
+know it well, else from its appellation, grapes, colour and vintage. Never invent an award, a \
+score, a critic, a vineyard practice or a fact about the estate. \
+Be concrete and vivid, name precise aromas, and explain any technical word in passing. \
+Do not repeat the name of the wine."""
+
 LABEL_PROMPT = """Read the wine label in the attached photo(s).
 Copy names exactly as printed, with their accents. Leave a text field empty and \
 the vintage null when the label does not show it: never guess a vintage. \
@@ -199,6 +232,8 @@ class AIProvider(Protocol):
     def find_label(self, photo: bytes) -> list[list[float]] | None: ...
 
     def describe_dish(self, dish: str) -> DishStyles: ...
+
+    def taste(self, wine: str, details: str, peak: tuple[int, int], language: str) -> Tasting: ...
 
     def value(self, wine: str) -> Value | None: ...
 

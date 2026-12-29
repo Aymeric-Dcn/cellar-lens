@@ -1,10 +1,11 @@
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from ..ai.base import AIError, AIProvider
+from ..ai.base import AIError, AIProvider, Tasting
 from ..completion import describe, look_up
 from ..config import Settings
 from ..db import get_session
@@ -28,6 +29,7 @@ from ..schemas import (
 from ..sommelier.discover import discover
 from ..sommelier.pairing import DishMatch, dishes_for, match_dish
 from ..sommelier.recommend import Suggestion, recommend
+from ..sommelier.tasting import kept, taste
 from ..sommelier.text import normalise
 from ..sommelier.window import find_for_wine
 from ..views import wine_out
@@ -182,6 +184,33 @@ def read_dishes(wine_id: int, session: Session = Depends(get_session)):
     known = find_for_wine(wine.appellation or wine.name, wine.colour, wine.grapes)
     found = dishes_for(wine.style, known.name if known else None)
     return [DishOut(en=dish.en, fr=dish.fr, classic=classic) for dish, classic in found]
+
+
+@router.get("/wines/{wine_id}/tasting", response_model=Tasting | None)
+def read_tasting(wine_id: int, lang: Literal["fr", "en"], session: Session = Depends(get_session)):
+    """What the sommelier wrote before, or null."""
+    return kept(session, get_wine(session, wine_id), lang)
+
+
+@router.post("/wines/{wine_id}/tasting", response_model=Tasting)
+def write_tasting(
+    wine_id: int,
+    lang: Literal["fr", "en"],
+    request: Request,
+    session: Session = Depends(get_session),
+):
+    """Describe a wine once and for all: the next readers get the same note."""
+    wine = get_wine(session, wine_id)
+    if note := kept(session, wine, lang):
+        return note
+    ai: AIProvider | None = request.app.state.ai
+    if ai is None:
+        raise HTTPException(503, "No AI model is configured")
+    try:
+        return taste(session, wine, lang, ai)
+    except AIError as error:
+        log.warning("Tasting note failed: %s", error)
+        raise HTTPException(502, "The AI model did not answer") from error
 
 
 @router.get("/wines/{wine_id}/discover", response_model=DiscoveryOut | None)

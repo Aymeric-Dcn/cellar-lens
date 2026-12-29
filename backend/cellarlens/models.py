@@ -195,3 +195,17 @@ class Discovery(Base):
     )
     found_at: Mapped[datetime] = mapped_column(default=now)
     finds: Mapped[list[dict]] = mapped_column(JSON)
+
+
+class TastingNote(Base):
+    """What a sommelier would say of a wine, written once per language."""
+
+    __tablename__ = "tasting_notes"
+
+    wine_id: Mapped[int] = mapped_column(
+        ForeignKey("wines.id", ondelete="CASCADE"), primary_key=True
+    )
+    lang: Mapped[str] = mapped_column(String(2), primary_key=True)
+    # What was described. The note is out of date once the wine says something else.
+    subject: Mapped[str] = mapped_column(Text)
+    note: Mapped[dict] = mapped_column(JSON)
