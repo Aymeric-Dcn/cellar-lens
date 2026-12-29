@@ -241,6 +241,16 @@ class OtherWine(BaseModel):
     other_id: int
 
 
+class CompletionOut(BaseModel):
+    running: bool
+    done: int
+    total: int
+    # Wines without a reliable price.
+    not_found: list[int]
+    # Stopped after several errors in a row.
+    failed: bool
+
+
 class ComparisonOut(BaseModel):
     same: bool
     reason: str

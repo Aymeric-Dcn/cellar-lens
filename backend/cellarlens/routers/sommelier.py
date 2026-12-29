@@ -5,12 +5,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from ..ai.base import AIError, AIProvider
+from ..completion import describe, look_up
 from ..config import Settings
 from ..db import get_session
 from ..models import DishProfile, Wine, now
 from ..photos import to_jpeg, usable
 from ..schemas import (
     ComparisonOut,
+    CompletionOut,
     LabelOut,
     OtherWine,
     RecommendIn,
@@ -62,7 +64,7 @@ def compare_wines(
     wines = [get_wine(session, wine_id), get_wine(session, body.other_id)]
     photos = [_pictures(wine, request)[-1] for wine in wines]
     try:
-        answer = ai.compare(photos, *map(_describe, wines))
+        answer = ai.compare(photos, *map(describe, wines))
     except AIError as error:
         log.warning("Comparison failed: %s", error)
         raise HTTPException(502, "The AI model did not answer") from error
@@ -75,13 +77,6 @@ def _pictures(wine: Wine, request: Request) -> list[bytes]:
     if photos := [file.read_bytes() for file in files if file.exists()]:
         return photos
     raise HTTPException(409, "This wine has no photo")
-
-
-def _describe(wine: Wine) -> str:
-    words = [wine.producer, wine.name, wine.appellation, str(wine.vintage or "non-vintage")]
-    # The name is often the appellation again.
-    label = ", ".join(dict.fromkeys(w for w in words if w))
-    return f"{label} ({wine.colour})"
 
 
 BUBBLES = ("champagne", "cremant", "prosecco", "cava", "franciacorta")
@@ -168,30 +163,45 @@ def recommend_wines(
     )
 
 
-@router.post("/wines/{wine_id}/value", response_model=WineOut)
-def value_wine(wine_id: int, request: Request, session: Session = Depends(get_session)):
-    """Look up today's price, and the details left blank. Costs a few web searches."""
+def _searcher(request: Request) -> AIProvider:
     ai: AIProvider | None = request.app.state.ai
     if ai is None or not ai.can_value:
         raise HTTPException(503, "Values need the Anthropic model, which can search the web")
+    return ai
+
+
+@router.post("/wines/{wine_id}/value", response_model=WineOut)
+def value_wine(wine_id: int, request: Request, session: Session = Depends(get_session)):
+    """Look up today's price, and the details left blank. Costs a few web searches."""
+    ai = _searcher(request)
     wine = get_wine(session, wine_id)
     try:
-        found = ai.value(_describe(wine))
+        found = look_up(session, wine, ai)
     except AIError as error:
         log.warning("Valuation failed: %s", error)
         raise HTTPException(502, "The AI model did not answer") from error
-    if found:
-        # Only the blanks: what someone typed or read on the label is better.
-        wine.grapes = wine.grapes or found.grapes[:20]
-        wine.region = wine.region or found.region[:120]
-        wine.country = wine.country or found.country[:80]
-        session.commit()
-    if not found or not found.low or not found.high or not found.low <= found.high <= 1_000_000:
+    if not found:
         raise HTTPException(404, "No reliable price found for this wine")
-    wine.value_low, wine.value_high = found.low, found.high
-    wine.value_at, wine.value_sources = now(), found.sources
-    session.commit()
     return wine_out(wine)
+
+
+@router.get("/completion", response_model=CompletionOut)
+def read_completion(request: Request):
+    return request.app.state.completion.status()
+
+
+@router.post("/completion", response_model=CompletionOut, status_code=202)
+def start_completion(request: Request):
+    """Look up every wine that needs it. Goes on without the phone that asked."""
+    _searcher(request)
+    request.app.state.completion.start()
+    return request.app.state.completion.status()
+
+
+@router.delete("/completion", response_model=CompletionOut)
+def stop_completion(request: Request):
+    request.app.state.completion.stop()
+    return request.app.state.completion.status()
 
 
 def _understand(text: str, ai: AIProvider | None, session: Session) -> DishMatch | None:

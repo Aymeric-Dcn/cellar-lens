@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from .ai.base import AIProvider
 from .ai.factory import make_provider
+from .completion import Completion
 from .config import Settings, get_settings
 from .db import make_engine, make_sessions
 from .routers import bottles, cellar, photos, racks, room, sommelier, wines
@@ -24,6 +25,7 @@ def create_app(settings: Settings | None = None, ai: AIProvider | None = None) -
     app.state.photo_dir = settings.data_dir / "photos"
     app.state.guard = Guard(settings.cellar_password, settings.data_dir)
     app.state.ai = ai or make_provider(settings)
+    app.state.completion = Completion(app.state.sessions, app.state.ai, app.state.photo_dir)
 
     public = APIRouter(prefix="/api", tags=["session"])
 

@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
+from .. import completion
 from ..ai.base import AIError, AIProvider
 from ..db import get_session
 from ..models import Bottle, Photo, Wine
@@ -98,13 +99,8 @@ def cut_label(
         except AIError as error:
             log.warning("Label search failed: %s", error)
             raise HTTPException(502, "The AI model did not answer") from error
-    if not usable(quad):
+    if not completion.cut_label(session, photo, folder, quad):
         raise HTTPException(422, "No label with these corners")
-    old = photo.label_file
-    photo.quad, photo.label_file = quad, store(folder, cut_out(jpeg, quad))
-    session.commit()
-    if old:
-        (folder / old).unlink(missing_ok=True)
     return wine_out(photo.wine)
 
 
