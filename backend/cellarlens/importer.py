@@ -9,7 +9,10 @@ A space is a niche, a dot an empty slot, and a letter a bottle whose look is
 given in "legend". The labels are read later, in the app.
 
 With --add, racks whose name is new are added to a cellar already in use, and
-everything else in it is left alone.
+everything else in it is left alone. A file named - is read from standard input,
+which works in Docker without copying it in first:
+
+    docker compose exec -T app python -m cellarlens.importer --add - < my-cellar.json
 """
 
 import json
@@ -61,8 +64,8 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
                     slots[sign].append({"rack_id": rack["id"], "row": r, "col": c})
         for sign, places in slots.items():
             look = dict(plan["legend"][sign])
-            flipped = look.pop("flipped", False)
-            body = {"slots": places, "look": look, "flipped": flipped}
+            flags = {k: look.pop(k, False) for k in ("flipped", "empty")}
+            body = {"slots": places, "look": look, **flags}
             send("POST", "/bottles/unidentified", json=body)
             added += len(places)
     # Last, so that the bottles above count as already visible in the scan.
@@ -79,14 +82,17 @@ def main() -> None:
     files = [a for a in args if a != "--add"]
     if len(files) != 1:
         sys.exit(__doc__)
-    file = Path(files[0])
+    if files[0] == "-":
+        text, folder = sys.stdin.read(), Path()
+    else:
+        text, folder = Path(files[0]).read_text("utf-8"), Path(files[0]).parent
     settings = get_settings().model_copy(update={"cellar_password": ""})
     client = TestClient(create_app(settings))
     cellar = client.get("/api/cellar").json()
     if not adding and (cellar["racks"] or cellar["bottles"]):
         sys.exit("This cellar is not empty, nothing was changed. Use --add to add new racks.")
-    added = load(client, json.loads(file.read_text("utf-8")), file.parent)
-    print(f"Added {added} bottles to identify.")
+    added = load(client, json.loads(text), folder)
+    print(f"Added {added} bottles.")
 
 
 if __name__ == "__main__":

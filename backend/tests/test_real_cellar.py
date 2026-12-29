@@ -134,6 +134,11 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
         ALTER TABLE rooms DROP COLUMN scan_file;
         ALTER TABLE rooms DROP COLUMN scanned_at;
         ALTER TABLE rooms DROP COLUMN decor;
+        ALTER TABLE bottles DROP COLUMN empty;
+        ALTER TABLE wines DROP COLUMN value_low;
+        ALTER TABLE wines DROP COLUMN value_high;
+        ALTER TABLE wines DROP COLUMN value_at;
+        ALTER TABLE wines DROP COLUMN value_sources;
         PRAGMA user_version = 1;
     """)
     db.close()
