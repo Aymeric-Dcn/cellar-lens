@@ -241,6 +241,22 @@ class OtherWine(BaseModel):
     other_id: int
 
 
+class ValueIn(BaseModel):
+    """A value found by other means. Without a source, it is an estimate."""
+
+    low: float = Field(gt=0, le=1_000_000)
+    high: float = Field(gt=0, le=1_000_000)
+    sources: list[dict[str, str]] = Field(default_factory=list, max_length=4)
+
+    @model_validator(mode="after")
+    def in_order(self):
+        if self.low > self.high:
+            raise ValueError("The lowest price comes first")
+        if any(not s.get("url", "").startswith("https://") for s in self.sources):
+            raise ValueError("Sources are https links")
+        return self
+
+
 class CompletionOut(BaseModel):
     running: bool
     done: int

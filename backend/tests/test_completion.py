@@ -1,6 +1,9 @@
 """Looking up a whole cellar without keeping the phone connected."""
 
+import json
 import threading
+
+from cellarlens.importer import load
 
 
 def wait(client):
@@ -66,3 +69,22 @@ def test_can_be_stopped_and_never_runs_twice(client, ai, add, rack):
 
 def test_needs_a_model_that_searches(make_client):
     assert make_client().post("/api/completion").status_code == 503
+
+
+def test_a_restart_carries_on_where_it_stopped(make_client, client, ai, add, rack, tmp_path):
+    wines = cellar_of(add, rack, 3)
+    (tmp_path / "completion.json").write_text(json.dumps(wines[1:]))
+    with make_client(ai=ai) as again:
+        assert wait(again)["done"] == 2
+        worth = [w["worth"] for w in again.get("/api/cellar").json()["wines"]]
+    assert worth == [None, 100, 100]
+    assert not (tmp_path / "completion.json").exists()
+
+
+def test_prices_can_be_imported_without_replacing_any(client, add, rack, tmp_path):
+    first, second = cellar_of(add, rack, 2)
+    client.post(f"/api/wines/{first}/value")
+    values = [{"producer": "", "name": f"Wine {i}", "vintage": 2000 + i} for i in range(3)]
+    load(client, {"values": [v | {"low": 8, "high": 12} for v in values]}, tmp_path)
+    assert [w["worth"] for w in client.get("/api/cellar").json()["wines"]] == [100, 10]
+    assert client.put(f"/api/wines/{second}/value", json={"low": 9, "high": 8}).status_code == 422

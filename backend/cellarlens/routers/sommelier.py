@@ -18,6 +18,7 @@ from ..schemas import (
     RecommendIn,
     RecommendOut,
     SuggestionOut,
+    ValueIn,
     WindowIn,
     WineIn,
     WineOut,
@@ -182,6 +183,15 @@ def value_wine(wine_id: int, request: Request, session: Session = Depends(get_se
         raise HTTPException(502, "The AI model did not answer") from error
     if not found:
         raise HTTPException(404, "No reliable price found for this wine")
+    return wine_out(wine)
+
+
+@router.put("/wines/{wine_id}/value", response_model=WineOut)
+def set_value(wine_id: int, body: ValueIn, session: Session = Depends(get_session)):
+    wine = get_wine(session, wine_id)
+    wine.value_low, wine.value_high = body.low, body.high
+    wine.value_at, wine.value_sources = now(), body.sources
+    session.commit()
     return wine_out(wine)
 
 

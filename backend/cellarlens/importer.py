@@ -76,24 +76,46 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
             added += len(places)
     if labels := plan.get("labels"):
         stick_labels(client, labels)
+    if values := plan.get("values"):
+        set_values(client, values)
     # Last, so that the bottles above count as already visible in the scan.
     if scan := plan.get("room", {}).get("scan"):
         send("PUT", "/room/scan", files={"file": (scan, (folder / scan).read_bytes())})
     return added
 
 
+def _key(wine: dict) -> tuple:
+    return tuple(wine.get(k) for k in ("producer", "name", "vintage"))
+
+
+def set_values(client: TestClient, values: list[dict]) -> None:
+    """Fill in what the search did not find. A value already there is kept."""
+    waiting = {
+        _key(w): w["id"]
+        for w in client.get("/api/cellar").json()["wines"]
+        if w["value_low"] is None
+    }
+    done = 0
+    for value in values:
+        if (wine_id := waiting.pop(_key(value), None)) is None:
+            continue
+        body = {k: value[k] for k in ("low", "high", "sources") if k in value}
+        answer = client.put(f"/api/wines/{wine_id}/value", json=body)
+        if answer.is_error:
+            raise SystemExit(answer.text)
+        done += 1
+    print(f"Added {done} prices.")
+
+
 def stick_labels(client: TestClient, labels: list[dict]) -> None:
     """Give wines without a photo theirs. The picture is base64, so one file holds everything."""
 
-    def key(wine: dict) -> tuple:
-        return tuple(wine.get(k) for k in ("producer", "name", "vintage"))
-
     waiting = {
-        key(w): w["id"] for w in client.get("/api/cellar").json()["wines"] if not w["photo_ids"]
+        _key(w): w["id"] for w in client.get("/api/cellar").json()["wines"] if not w["photo_ids"]
     }
     stuck = 0
     for label in labels:
-        wine_id = waiting.pop(key(label), None)
+        wine_id = waiting.pop(_key(label), None)
         if wine_id is None:
             continue
         picture = base64.b64decode(label["image"])
