@@ -1,0 +1,168 @@
+"""Request and response bodies."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .sommelier.recommend import Occasion
+from .sommelier.window import Colour, Status, Style
+
+
+class FromORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RackIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    rows: int = Field(ge=1, le=40)
+    cols: int = Field(ge=1, le=40)
+    staggered: bool = False
+    slot_w_mm: float = Field(100, ge=60, le=400)
+    slot_h_mm: float = Field(100, ge=60, le=400)
+    marker_mm: float = Field(50, ge=20, le=200)
+    x: float = Field(0, ge=-50, le=50)
+    y: float = Field(0, ge=0, le=10)
+    z: float = Field(0, ge=-50, le=50)
+    rotation: float = Field(0, ge=-360, le=360)
+
+
+class RackOut(RackIn, FromORM):
+    id: int
+
+
+class WindowIn(BaseModel):
+    drink_from: int = Field(ge=1800, le=2300)
+    peak_from: int = Field(ge=1800, le=2300)
+    peak_to: int = Field(ge=1800, le=2300)
+    drink_to: int = Field(ge=1800, le=2300)
+
+    @model_validator(mode="after")
+    def in_order(self):
+        years = [self.drink_from, self.peak_from, self.peak_to, self.drink_to]
+        if years != sorted(years):
+            raise ValueError("The drinking window years must be in order")
+        return self
+
+
+class WineIn(BaseModel):
+    producer: str = Field("", max_length=160)
+    name: str = Field(min_length=1, max_length=200)
+    appellation: str = Field("", max_length=160)
+    region: str = Field("", max_length=120)
+    country: str = Field("", max_length=80)
+    vintage: int | None = Field(None, ge=1800, le=2100)
+    colour: Colour
+    # Both are worked out from the appellation when left out.
+    style: Style | None = None
+    window: WindowIn | None = None
+    grapes: list[str] = Field(default_factory=list, max_length=20)
+    price: float | None = Field(None, ge=0, le=1_000_000)
+    notes: str = Field("", max_length=4000)
+    # The AI's ageing guess, used only for appellations we do not know.
+    ai_ageing: tuple[int, int] | None = None
+
+
+class WineOut(FromORM):
+    id: int
+    producer: str
+    name: str
+    appellation: str
+    region: str
+    country: str
+    vintage: int | None
+    colour: Colour
+    style: Style
+    grapes: list[str]
+    price: float | None
+    drink_from: int
+    peak_from: int
+    peak_to: int
+    drink_to: int
+    window_source: str
+    notes: str
+    status: Status
+    photo_ids: list[int]
+
+
+class Slot(BaseModel):
+    rack_id: int
+    row: int = Field(ge=0)
+    col: int = Field(ge=0)
+
+
+class BottlesIn(BaseModel):
+    """Add bottles of a wine: one per slot, plus some not placed yet."""
+
+    wine_id: int
+    slots: list[Slot] = Field(default_factory=list, max_length=200)
+    unplaced: int = Field(0, ge=0, le=200)
+
+
+class MoveIn(BaseModel):
+    slot: Slot | None
+
+
+class OpenIn(BaseModel):
+    rating: int | None = Field(None, ge=1, le=5)
+    tasting_note: str = Field("", max_length=4000)
+
+
+class BottleOut(FromORM):
+    id: int
+    wine_id: int
+    rack_id: int | None
+    row: int | None
+    col: int | None
+    added_at: datetime
+    opened_at: datetime | None
+    rating: int | None
+    tasting_note: str
+    photo_ids: list[int]
+
+
+class CellarOut(BaseModel):
+    """Everything the app needs, in one snapshot it can keep offline."""
+
+    year: int
+    racks: list[RackOut]
+    wines: list[WineOut]
+    bottles: list[BottleOut]
+
+
+class LabelOut(BaseModel):
+    """A draft for the user to check, never saved as is."""
+
+    wine: WineIn
+    window: WindowIn
+    window_source: str
+    style: Style
+    confidence: Literal["low", "medium", "high"]
+
+
+class RecommendIn(BaseModel):
+    dish: str = Field("", max_length=200)
+    colours: list[Colour] = Field(default_factory=list)
+    max_price: float | None = Field(None, ge=0)
+    occasion: Occasion = "everyday"
+
+
+class SuggestionOut(BaseModel):
+    wine_id: int
+    bottle_ids: list[int]
+    score: float
+    pairing: float | None
+    status: Status
+    reasons: list[str]
+
+
+class RecommendOut(BaseModel):
+    # None when no dish was given, False when we could not make sense of it.
+    dish_understood: bool | None
+    dish_labels_en: list[str]
+    dish_labels_fr: list[str]
+    dish_source: Literal["rules", "ai"] | None
+    suggestions: list[SuggestionOut]
+    held_back: list[SuggestionOut]
+    over_budget: int
+    too_young: int
