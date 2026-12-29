@@ -292,12 +292,15 @@ export class CellarScene {
   focus(slot: Slot | null, bottleId: number | null) {
     if (this.pulled && this.pulled.id !== bottleId) this.putBack();
     const rack = slot && this.cellar?.racks.find((r) => r.id === slot.rack_id);
+    const before = this.focused;
     this.focused = slot && rack ? { slot, rack } : null;
     if (!this.focused) {
-      this.fly(this.rest());
+      // News from the server is no reason to move someone who is looking around.
+      if (before) this.fly(this.rest());
       return;
     }
-    this.fly(this.closeUp(this.focused));
+    if (!before || before.slot.rack_id !== slot!.rack_id || before.slot.row !== slot!.row || before.slot.col !== slot!.col)
+      this.fly(this.closeUp(this.focused));
     const placed = this.placed.find((p) => p.bottle.id === bottleId);
     if (placed && this.pulled?.id !== bottleId) this.pull(placed, this.focused);
   }
@@ -890,7 +893,8 @@ export class CellarScene {
     this.frame = requestAnimationFrame((now) => {
       this.frame = 0;
       for (const tick of this.animations) if (!tick(now)) this.animations.delete(tick);
-      this.renderer.render(this.scene, this.camera);
+      // Another tab is open: resizing draws again on the way back.
+      if (this.container.clientWidth) this.renderer.render(this.scene, this.camera);
       if (this.animations.size) this.invalidate();
     });
   }
