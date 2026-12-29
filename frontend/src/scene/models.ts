@@ -60,6 +60,16 @@ export const capsuleGeometry = () =>
     24,
   );
 
+/** A big round glass jar, 1 unit tall. */
+export const demijohnGeometry = () =>
+  new THREE.LatheGeometry(
+    profile([
+      [0, 0.02], [0.2, 0], [0.27, 0.05], [0.33, 0.18], [0.35, 0.34], [0.32, 0.5], [0.23, 0.66],
+      [0.12, 0.77], [0.075, 0.84], [0.07, 0.95], [0.085, 0.96], [0.085, 1], [0.06, 1], [0.055, 0.86],
+    ]),
+    36,
+  );
+
 /** The label wraps the front third of the bottle. */
 const LABEL_ANGLE = 2.1;
 const LABEL_HEIGHT = 0.095;

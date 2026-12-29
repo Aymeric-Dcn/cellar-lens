@@ -10,7 +10,7 @@ import { api } from "../api";
 import { isMissing, rackSize, slotCentre } from "../lib/rack";
 import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
 import {
-  BOTTLE_LENGTH, BOTTLE_RADIUS, CAPSULE, capsuleGeometry, CLAY_DEPTH, clayGeometry, GLASS,
+  BOTTLE_LENGTH, BOTTLE_RADIUS, CAPSULE, capsuleGeometry, CLAY_DEPTH, clayGeometry, demijohnGeometry, GLASS,
   glassGeometry, labelGeometry,
   labelTexture, RACK_DEPTH,
 } from "./models";
@@ -20,6 +20,7 @@ const DIMMED = 0.22;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 /** Base towards the room instead of the neck. */
 const FLIPPED = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+const STANDING = new THREE.Quaternion();
 const LYING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
 interface Placed {
@@ -27,6 +28,7 @@ interface Placed {
   /** Undefined until the bottle is identified. */
   wine?: Wine;
   matrix: THREE.Matrix4;
+  standing: boolean;
 }
 interface Focus {
   slot: Slot;
@@ -293,7 +295,7 @@ export class CellarScene {
     const boards: THREE.Matrix4[] = [];
     for (const rack of cellar.racks) {
       if (rack.material === "terracotta") this.buildClay(rack);
-      else boards.push(...this.boards(rack));
+      else if (rack.material === "wood") boards.push(...this.boards(rack));
       const size = new THREE.Matrix4().makeScale(rack.slot_w_mm / 1000, rack.slot_h_mm / 1000, 1);
       for (let row = 0; row < rack.rows; row++)
         for (let col = 0; col < rack.cols; col++) {
@@ -312,11 +314,19 @@ export class CellarScene {
 
     const wines = new Map(cellar.wines.map((w) => [w.id, w]));
     const racks = new Map(cellar.racks.map((r) => [r.id, r]));
-    this.placed = cellar.bottles.flatMap((bottle) => {
+    this.placed = cellar.bottles.flatMap((bottle): Placed[] => {
       const rack = bottle.rack_id === null ? undefined : racks.get(bottle.rack_id);
       const wine = wines.get(bottle.wine_id ?? -1);
       if (!rack || bottle.opened_at) return [];
-      const clay = rack.material === "terracotta";
+      const clay = rack.material === "terracotta" || rack.material === "pile";
+      const standing = rack.material === "shelf";
+      if (standing) {
+        const upright = new THREE.Matrix4().compose(
+          new THREE.Vector3(0, -rack.slot_h_mm / 2000, -0.07), STANDING, new THREE.Vector3(1, 1, 1),
+        );
+        const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(upright);
+        return [{ bottle, wine, matrix, standing }];
+      }
       const rest = clay
         ? BOTTLE_RADIUS - Math.min(rack.slot_w_mm, rack.slot_h_mm) * 0.000445
         : -rack.slot_h_mm / 2000 + BOTTLE_RADIUS + BOARD / 2 + 0.001;
@@ -325,7 +335,7 @@ export class CellarScene {
         new THREE.Vector3(0, rest, front), bottle.flipped ? FLIPPED : LYING, new THREE.Vector3(1, 1, 1),
       );
       const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(lying);
-      return [{ bottle, wine, matrix }];
+      return [{ bottle, wine, matrix, standing }];
     });
     const matrices = this.placed.map((p) => p.matrix);
     const shiny = (roughness: number) =>
@@ -379,6 +389,19 @@ export class CellarScene {
       );
       shell.position.set(0, room.height / 2, middle - 0.1);
       own(shell);
+      for (const { kind, x, z, height } of room.decor) {
+        const wicker = kind === "wicker";
+        const jar = new THREE.Mesh(
+          demijohnGeometry(),
+          new THREE.MeshStandardMaterial({
+            color: wicker ? "#9c7a4e" : "#3f6455", roughness: wicker ? 0.9 : 0.12,
+            transparent: !wicker, opacity: wicker ? 1 : 0.85,
+          }),
+        );
+        jar.position.set(x, 0, z);
+        jar.scale.setScalar(height);
+        own(jar);
+      }
       if (room.surfaces.terracotta) this.dress(this.clay, api.surfaceUrl("terracotta", room.surfaces.terracotta));
       this.lamp.position.set(0, room.height * 0.8, room.depth * 0.75);
       this.lamp.intensity = 2.6;
@@ -439,8 +462,36 @@ export class CellarScene {
       this.content.add(block);
     };
     slab(h / 2 + BOARD, h, -CLAY_DEPTH - 0.01, 0.02);
-    if (rack.y > 0.05) slab(-rack.y / 2 + BOARD / 2, rack.y + BOARD, -CLAY_DEPTH / 2 - 0.01, CLAY_DEPTH);
+    // Rows near the floor rest on hollow concrete blocks. Higher ones rest on other clay.
+    if (rack.y > 0.05 && rack.y < 0.6) this.buildBlocks(rack, w);
     this.content.add(mesh);
+  }
+
+  /** Hollow blocks lying on their side, about half a metre each. */
+  private buildBlocks(rack: Rack, width: number) {
+    const count = Math.max(1, Math.round(width / 0.5));
+    const long = width / count;
+    const wall = 0.035;
+    const tall = rack.y + BOARD;
+    const base = this.rackMatrix(rack);
+    const part = (x: number, y: number, sx: number, sy: number, z = -CLAY_DEPTH / 2 - 0.01, sz = CLAY_DEPTH) => {
+      const mesh = new THREE.Mesh(this.box, this.concrete);
+      mesh.applyMatrix4(
+        base.clone().multiply(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(x, y - rack.y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz),
+          ),
+        ),
+      );
+      this.content.add(mesh);
+    };
+    for (let i = 0; i < count; i++) {
+      const x = -width / 2 + long * (i + 0.5);
+      part(x, tall - wall / 2, long, wall);
+      part(x, wall / 2, long, wall);
+      for (const side of [-1, 1]) part(x + side * (long / 2 - wall / 2), tall / 2, wall, tall);
+      part(x, tall / 2, long, tall, -CLAY_DEPTH, 0.02);
+    }
   }
 
   private boards(rack: Rack): THREE.Matrix4[] {
@@ -489,7 +540,7 @@ export class CellarScene {
     this.glow.depthTest = !scanned;
     this.glow.transparent = scanned;
     const since = this.cellar?.room?.scanned_at ?? "";
-    this.placed.forEach(({ bottle, wine, matrix }, i) => {
+    this.placed.forEach(({ bottle, wine, matrix, standing }, i) => {
       const lit = !this.highlighted || this.highlighted.has(bottle.id);
       const level = lit ? 1 : DIMMED;
       this.bodies!.setColorAt(i, colour.set(glassOf(bottle, wine)).multiplyScalar(level));
@@ -497,7 +548,7 @@ export class CellarScene {
       const hide = this.pulled?.id === bottle.id;
       this.bodies!.setMatrixAt(i, hide ? HIDDEN : matrix);
       this.capsules!.setMatrixAt(i, hide ? HIDDEN : matrix);
-      if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix, bottle.flipped));
+      if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix, bottle.flipped, standing));
       if (scanned && !hide && bottle.added_at > since) this.content.add(...this.fresh(bottle, wine, matrix));
     });
     for (const mesh of [this.bodies, this.capsules]) {
@@ -520,9 +571,11 @@ export class CellarScene {
     });
   }
 
-  private halo(bottleMatrix: THREE.Matrix4, flipped: boolean) {
+  private halo(bottleMatrix: THREE.Matrix4, flipped: boolean, standing: boolean) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.0032, 10, 40), this.glow);
-    ring.geometry.rotateX(Math.PI / 2).translate(0, flipped ? 0.002 : BOTTLE_LENGTH - 0.02, 0);
+    // Always facing the room: around the neck, the base, or the shoulders of a standing bottle.
+    if (standing) ring.geometry.translate(0, BOTTLE_LENGTH * 0.72, BOTTLE_RADIUS + 0.01);
+    else ring.geometry.rotateX(Math.PI / 2).translate(0, flipped ? 0.002 : BOTTLE_LENGTH - 0.02, 0);
     ring.applyMatrix4(bottleMatrix);
     ring.userData.halo = true;
     ring.renderOrder = 10;

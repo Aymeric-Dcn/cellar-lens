@@ -14,7 +14,7 @@ export interface RackIn {
   y: number;
   z: number;
   rotation: number;
-  material: "wood" | "terracotta";
+  material: "wood" | "terracotta" | "shelf" | "pile";
   /** [row, col] places without a slot, such as niches. */
   missing: [number, number][];
   /** Empty slots covered by the camera markers, clockwise from the top left. */
@@ -81,6 +81,7 @@ export interface Room {
   height: number;
   /** Version of the picture on each surface that has one. */
   surfaces: Partial<Record<"floor" | "ceiling" | "terracotta", string>>;
+  decor: { kind: "demijohn" | "wicker"; x: number; z: number; height: number }[];
   scan: string | null;
   scanned_at: string | null;
 }
