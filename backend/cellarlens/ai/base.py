@@ -101,15 +101,15 @@ class Value:
 
 
 PRICE_SEARCH_PROMPT = """Find what one 75 cl bottle of this wine sells for today, in euros: {wine}.
-Look for this producer and this vintage at merchants and in auction results. If only other \
-vintages are listed, say so and give those. Ignore prices for cases, magnums and glasses. \
-Report each price you found with its page. Also \
-note its grapes, region and country. If nothing matches, say so: never guess."""
+The words come from its label, and the producer may be missing: work out which wine it is first. \
+Look for this vintage at merchants and in auction results. If only other vintages are listed, say \
+so and give those. Convert prices in other currencies to euros, tax included. Ignore prices for \
+cases, magnums and glasses. Report each price you found with its page. Also note its grapes, region and country. If nothing matches, say so: never guess."""
 
 PRICE_READ_PROMPT = """From these search notes, give the usual price range in euros for one 75 cl \
 bottle of: {wine}.
-Prices of nearby vintages count when the exact one is missing. Leave out outliers. Set found to \
-false if the notes hold no price for this producer's wine.
+Prices of nearby vintages count when the exact one is missing, and so do prices converted from \
+other currencies. Leave out outliers. Set found to false if the notes hold no price for this wine.
 Fill in its grapes, region and country even without a price.
 
 Notes:
