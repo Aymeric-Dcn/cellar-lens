@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { errorText, useI18n } from "../i18n";
+import { mayBeSame } from "../lib/duplicates";
 import { isUnknown } from "../lib/groups";
 import type { Cellar, LabelDraft, Slot, WineIn } from "../types";
 import type { Selection } from "./CellarView";
@@ -18,13 +19,16 @@ export function AddSheet({
   /** Slots chosen before opening, for instance a group of identical bottles. */
   initialSlots: Slot[];
   onClose: () => void;
-  onAdded: (selection: Selection) => Promise<void>;
+  /** The second value is a wine nobody looked up yet. */
+  onAdded: (selection: Selection, fresh?: number) => Promise<void>;
 }) {
   const { t } = useI18n();
   const [photos, setPhotos] = useState<Blob[]>([]);
   const [draft, setDraft] = useState<LabelDraft | null>(null);
   const [byHand, setByHand] = useState(false);
   const [existing, setExisting] = useState<number | null>(null);
+  /** A look-alike the user said is another wine. */
+  const [notSame, setNotSame] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [slots, setSlots] = useState<Slot[]>(initialSlots);
@@ -61,9 +65,10 @@ export function AddSheet({
       const bottles = await api.addBottles(id, slots, loose);
       created = null;
       // The bottle is safely in. A photo that fails can be retaken later.
+      // The first photo is the front label.
       if (photos[0] && !known?.photo_ids.length)
-        await api.addPhoto({ wine_id: id }, photos[0]).catch(() => undefined);
-      await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null });
+        await api.addPhoto({ wine_id: id }, photos[0], draft?.quad).catch(() => undefined);
+      await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null }, known ? undefined : id);
     } catch (e) {
       if (created !== null) await api.deleteWine(created).catch(() => undefined);
       setError(errorText(t, e));
@@ -77,6 +82,8 @@ export function AddSheet({
     setError("");
     try {
       const bottles = await api.addBottles(id, slots, loose);
+      if (photos[0] && !cellar.wines.find((w) => w.id === id)?.photo_ids.length)
+        await api.addPhoto({ wine_id: id }, photos[0], draft?.quad).catch(() => undefined);
       await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null });
     } catch (e) {
       setError(errorText(t, e));
@@ -104,6 +111,7 @@ export function AddSheet({
     </fieldset>
   );
   const count = slots.length + loose;
+  const twin = draft && cellar.wines.find((w) => !notSame.includes(w.id) && mayBeSame(w, draft.wine));
   const showForm = existing === null && (byHand || draft || (photos.length > 0 && !hasAi));
   return (
     <Sheet title={draft ? t.check : t.add} onClose={onClose} tall>
@@ -138,6 +146,15 @@ export function AddSheet({
       {!photos.length && !showForm && existing === null && <p className="hint">{hasAi ? t.scanHint : t.noAi}</p>}
       {busy && !showForm && <p className="hint" role="status">{t.reading}</p>}
       {!showForm && !busy && existing === null && <button onClick={() => setByHand(true)}>{t.fillByHand}</button>}
+      {twin && existing === null && !busy && (
+        <div className="message">
+          <p>{t.alreadyHave([wineTitle(twin), wineSubtitle(twin)].filter(Boolean).join(", "))}</p>
+          <div className="actions">
+            <button type="button" onClick={() => setExisting(twin.id)}>{t.sameYes}</button>
+            <button type="button" onClick={() => setNotSame((all) => [...all, twin.id])}>{t.sameNo}</button>
+          </div>
+        </div>
+      )}
       {draft?.confidence === "low" && <Message>{t.lowConfidence}</Message>}
       {error && !showForm && existing === null && <Message>{error}</Message>}
       {showForm && (

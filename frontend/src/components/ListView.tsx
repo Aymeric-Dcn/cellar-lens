@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { euros, type Lang, useI18n } from "../i18n";
 import { isUnknown } from "../lib/groups";
+import { lookAlikes } from "../lib/duplicates";
 import type { Bottle, Cellar } from "../types";
 import { StatsView } from "./StatsView";
+import { VerifyView } from "./VerifyView";
 import { Choices, LifeLine, StatusTag, wineSubtitle, wineTitle } from "./ui";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-type Shown = "inside" | "drunk" | "empty" | "stats";
+type Shown = "inside" | "drunk" | "empty" | "stats" | "verify";
 
 export function ListView({
-  cellar, canValue, onOpen, onChanged, onLang,
+  cellar, hasAi, canValue, onOpen, onChanged, onLang,
 }: {
   cellar: Cellar;
+  hasAi: boolean;
   canValue: boolean;
   onOpen: (bottleId: number) => void;
   onChanged: () => Promise<void>;
@@ -21,6 +24,7 @@ export function ListView({
   const { t, lang } = useI18n();
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState<Shown>("inside");
+  const pairs = useMemo(() => lookAlikes(cellar.wines), [cellar.wines]);
   const drunk = shown === "drunk";
   const belongs = (b: Bottle) => (b.opened_at ? shown === "drunk" : shown === (b.empty ? "empty" : "inside"));
 
@@ -44,6 +48,7 @@ export function ListView({
         label={t.bottles}
         options={[
           { value: "inside", label: t.inCellar }, { value: "stats", label: t.numbers },
+          { value: "verify", label: pairs.length ? `${t.verify} (${pairs.length})` : t.verify },
           { value: "drunk", label: t.drunk }, { value: "empty", label: t.empties },
         ]}
         value={shown}
@@ -51,6 +56,8 @@ export function ListView({
       />
       {shown === "stats" ? (
         <StatsView cellar={cellar} canValue={canValue} onOpen={onOpen} onChanged={onChanged} />
+      ) : shown === "verify" ? (
+        <VerifyView cellar={cellar} pairs={pairs} hasAi={hasAi} onChanged={onChanged} />
       ) : (
         <>
       <input type="search" aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />

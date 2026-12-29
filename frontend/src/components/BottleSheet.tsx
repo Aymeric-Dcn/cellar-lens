@@ -2,15 +2,16 @@ import { type ReactNode, useState } from "react";
 import { api } from "../api";
 import { errorText, euros, useI18n } from "../i18n";
 import type { Bottle, Cellar, Slot, Wine, WineIn } from "../types";
+import { LabelCrop } from "./LabelCrop";
 import { PhotoButton } from "./PhotoButton";
 import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
 import { Choices, Field, LifeLine, Message, NumberField, Sheet, StatusTag, wineSubtitle, wineTitle } from "./ui";
 import { WineForm } from "./WineForm";
 
-type Mode = "view" | "open" | "move" | "edit" | "more";
+type Mode = "view" | "crop" | "open" | "move" | "edit" | "more";
 
 export function BottleSheet({
-  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, left, onNext,
+  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, filling, left, onNext,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -19,6 +20,8 @@ export function BottleSheet({
   onChanged: () => Promise<void>;
   onHeight?: (pixels: number) => void;
   canValue: boolean;
+  /** Its price and grapes are being looked up. */
+  filling?: boolean;
   /** Right after identifying: how many are left, and where to go next. */
   left?: number;
   onNext?: () => void;
@@ -71,13 +74,14 @@ export function BottleSheet({
             </small>
           </p>
         )}
+        {filling && <p className="hint" role="status">{t.filling}</p>}
         <LifeLine years={wine} status={wine.status} year={cellar.year} />
         <p>
           {t.drinkBetween(wine.drink_from, wine.drink_to)}, {t.best(wine.peak_from, wine.peak_to)}.{" "}
           <small>{t[`source_${wine.window_source}`]}.</small>
         </p>
         <div className="photos">
-          <PhotoFrame label={t.labelPhoto} ids={wine.photo_ids} owner={{ wine_id: wine.id }} run={run} busy={busy} />
+          <PhotoFrame label={t.labelPhoto} ids={wine.photo_ids} owner={{ wine_id: wine.id }} run={run} busy={busy} label3d={wine.label} onCrop={() => setMode("crop")} />
           <PhotoFrame label={t.placePhoto} ids={bottle.photo_ids} owner={{ bottle_id: bottle.id }} run={run} busy={busy} />
         </div>
         <p className="where">
@@ -99,7 +103,7 @@ export function BottleSheet({
               <button onClick={() => setMode("more")}>{t.addMore}</button>
               <button onClick={() => setMode("edit")}>{t.edit}</button>
               {canValue && (
-                <button disabled={busy} onClick={() => run(() => api.valueWine(wine.id))}>
+                <button disabled={busy || filling} onClick={() => run(() => api.valueWine(wine.id))}>
                   {busy ? t.valuing(1, 1) : wine.value_low === null ? t.valueOne : t.valueAgain}
                 </button>
               )}
@@ -110,6 +114,14 @@ export function BottleSheet({
           </>
         )}
       </>
+    ),
+    crop: () => (
+      <LabelCrop
+        photoId={wine.label?.photo_id ?? wine.photo_ids.at(-1)!}
+        initial={wine.label?.quad ?? null}
+        busy={busy}
+        onSave={(quad) => run(() => api.cutLabel(wine.label?.photo_id ?? wine.photo_ids.at(-1)!, quad))}
+      />
     ),
     open: () => <OpenForm busy={busy} onSave={(rating, note) => run(() => api.openBottle(bottle.id, rating, note), onClose)} />,
     move: () => (
@@ -145,7 +157,7 @@ export function BottleSheet({
   };
 
   return (
-    <Sheet title={wineTitle(wine)} onClose={onClose} onHeight={onHeight} tall={mode === "edit"}>
+    <Sheet title={wineTitle(wine)} onClose={onClose} onHeight={onHeight} tall={mode === "edit" || mode === "crop"}>
       <p className="subtitle">{wineSubtitle(wine)}</p>
       {views[mode]()}
       {error && <Message>{error}</Message>}
@@ -154,7 +166,7 @@ export function BottleSheet({
   );
 }
 
-function editable(wine: Wine): WineIn {
+export function editable(wine: Wine): WineIn {
   const { producer, name, appellation, region, country, vintage, colour, grapes, price, notes } = wine;
   const { drink_from, peak_from, peak_to, drink_to } = wine;
   // The AI's estimate cannot be worked out again from the form, so it is kept as years.
@@ -164,26 +176,34 @@ function editable(wine: Wine): WineIn {
 }
 
 function PhotoFrame({
-  label, ids, owner, run, busy,
+  label, ids, owner, run, busy, label3d, onCrop,
 }: {
   label: string;
   ids: number[];
   owner: { wine_id: number } | { bottle_id: number };
   run: (action: () => Promise<unknown>) => void;
   busy: boolean;
+  label3d?: Wine["label"];
+  onCrop?: () => void;
 }) {
   const { t } = useI18n();
-  const id = ids.at(-1);
+  const id = label3d?.photo_id ?? ids.at(-1);
+  /** A new label photo is cut out at once. If the AI misses it, the corners can be set by hand. */
+  const add = async (photo: Blob) => {
+    const added = await api.addPhoto(owner, photo);
+    if ("wine_id" in owner) await api.cutLabel(added.id, null).catch(() => undefined);
+  };
   return (
     <figure>
       <figcaption>{label}</figcaption>
       {id === undefined ? (
-        <PhotoButton className="photo-empty" disabled={busy} onPhoto={(p) => run(() => api.addPhoto(owner, p))} onError={(e) => run(() => Promise.reject(e))}>
+        <PhotoButton className="photo-empty" disabled={busy} onPhoto={(p) => run(() => add(p))} onError={(e) => run(() => Promise.reject(e))}>
           {t.takePhoto}
         </PhotoButton>
       ) : (
         <>
-          <a href={api.photoUrl(id)} target="_blank" rel="noreferrer"><img src={api.photoUrl(id)} alt={label} /></a>
+          <a href={api.photoUrl(id)} target="_blank" rel="noreferrer"><img className={label3d ? "cut" : ""} src={label3d ? api.labelUrl(label3d) : api.photoUrl(id)} alt={label} /></a>
+          {onCrop && <button className="quiet" disabled={busy} onClick={onCrop}>{t.adjustLabel}</button>}
           <button className="quiet" disabled={busy} onClick={() => run(() => api.deletePhoto(id))}>{t.removePhoto}</button>
         </>
       )}

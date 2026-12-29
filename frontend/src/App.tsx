@@ -38,6 +38,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [facing, setFacing] = useState<number | null>(null);
   /** The cellar on screen: "" is the main one. */
   const [place, setPlace] = useState("");
+  /** Wines being looked up on the web right now. */
+  const [filling, setFilling] = useState<number[]>([]);
   const latest = useRef("");
 
   const refresh = useCallback(async () => {
@@ -114,6 +116,16 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     setPanel(null);
     setTouring(false);
   };
+  /** Nobody remembers what they paid: look a new wine up in the background, and carry on. */
+  const complete = (id: number) => {
+    setFilling((all) => [...all, id]);
+    api
+      .valueWine(id)
+      // No price found, or no network: the button in its sheet can try again.
+      .catch(() => undefined)
+      .then(refresh)
+      .finally(() => setFilling((all) => all.filter((other) => other !== id)));
+  };
   const chosenGroup = whole && group.length ? group : bottle ? [bottle] : [];
   const next = touring && bottle ? nextUnknown(cellar, bottle) : null;
   const slotOf = (id: number): Selection => {
@@ -162,6 +174,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
       {tab === "bottles" && (
         <ListView
           cellar={cellar}
+          hasAi={session.ai}
           canValue={session.can_value}
           onOpen={(id) => setSelection(slotOf(id))}
           onChanged={refresh}
@@ -185,6 +198,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onChanged={refresh}
           onHeight={setInset}
           canValue={session.can_value}
+          filling={filling.includes(wine.id)}
           left={cellar.bottles.filter(isUnknown).length}
           onNext={next ? () => setSelection(slotOf(next.id)) : undefined}
         />
@@ -218,10 +232,11 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           hasAi={session.ai}
           initialSlots={panel.slots}
           onClose={() => setPanel(null)}
-          onAdded={async (next) => {
+          onAdded={async (next, fresh) => {
             await refresh();
             setPanel(null);
             setSelection(next);
+            if (fresh !== undefined && session.can_value) complete(fresh);
           }}
         />
       )}

@@ -21,7 +21,7 @@ export function StatsView({
   const stopped = useRef(false);
 
   async function valueAll() {
-    const todo = stats.toValue;
+    const todo = stats.toComplete;
     if (!confirm(t.valueAllAsk(todo.length))) return;
     stopped.current = false;
     setError("");
@@ -30,7 +30,9 @@ export function StatsView({
       if (stopped.current) break;
       setProgress({ done, total: todo.length });
       try {
-        await api.valueWine(wine.id);
+        // A label that cannot be found is left for a human to cut out.
+        if (!wine.label && wine.photo_ids.length) await api.cutLabel(wine.photo_ids.at(-1)!, null).catch(() => undefined);
+        if (wine.value_low === null) await api.valueWine(wine.id);
       } catch (e) {
         // One obscure wine should not stop the others. Anything else should.
         if ((e as ApiError).status === 404) setNotFound((all) => [...all, `${wineTitle(wine)} ${wineSubtitle(wine)}`]);
@@ -67,8 +69,11 @@ export function StatsView({
         {stats.priced ? (stats.low === stats.high ? euros(lang, Math.round(stats.low)) : t.range(euros(lang, Math.round(stats.low)), euros(lang, Math.round(stats.high)))) : t.worthUnknown}
       </p>
       <p className="hint">{t.worthBasis(stats.priced, stats.bottles)}</p>
-      {canValue && stats.toValue.length > 0 && !progress && (
-        <button className="primary" onClick={valueAll}>{t.valueAll(stats.toValue.length)}</button>
+      {canValue && stats.toComplete.length > 0 && !progress && (
+        <>
+          <button className="primary" onClick={valueAll}>{t.valueAll(stats.toComplete.length)}</button>
+          <p className="hint">{t.completeHint}</p>
+        </>
       )}
       {progress && (
         <div className="actions">
