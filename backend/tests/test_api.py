@@ -160,7 +160,7 @@ def test_password_attempts_are_limited(make_client):
 def test_demo_cellar_fits_its_racks(client):
     from cellarlens.seed import DEMO, seed
 
-    assert seed(client, 2026) == sum(row[-1] for row in DEMO)
+    assert seed(client, 2026) == sum(row[5] for row in DEMO)
     assert client.post("/api/recommend", json={"dish": "raclette"}).json()["suggestions"]
 
 
