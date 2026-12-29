@@ -27,9 +27,9 @@ export function WineForm({
   const [manual, setManual] = useState<Years | null>(initial.window ?? null);
   const [badYears, setBadYears] = useState(false);
   const set = <K extends keyof WineIn>(key: K, value: WineIn[K]) => setWine((w) => ({ ...w, [key]: value }));
-  const text = (key: "producer" | "name" | "appellation" | "region" | "country", label: string, required = false) => (
+  const text = (key: "producer" | "name" | "appellation" | "region" | "country" | "town", label: string, required = false) => (
     <Field label={label}>
-      <input value={wine[key]} required={required} onChange={(e) => set(key, e.target.value)} />
+      <input value={wine[key] ?? ""} required={required} onChange={(e) => set(key, e.target.value)} />
     </Field>
   );
   const year = new Date().getFullYear();
@@ -55,6 +55,7 @@ export function WineForm({
       {text("producer", t.producer)}
       {text("name", t.wineName, true)}
       {text("appellation", t.appellation)}
+      {text("town", t.town)}
       <div className="field">
         <span>{t.colour}</span>
         <Choices

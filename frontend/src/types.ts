@@ -39,6 +39,8 @@ export interface WineIn {
   appellation: string;
   region: string;
   country: string;
+  /** Where the estate is. */
+  town?: string | null;
   vintage: number | null;
   colour: Colour;
   style?: string | null;
@@ -62,6 +64,8 @@ export interface Wine extends Omit<WineIn, "window" | "ai_ageing">, Years {
   worth: number | null;
   photo_ids: number[];
   /** The label cut out of its photo. */
+  /** Every town of that name. */
+  town_places?: { at: [number, number]; country: "france" | "italy"; area: string }[];
   /** Look-alikes already told apart. */
   not_same: number[];
   label: { photo_id: number; version: string; quad: Quad } | null;

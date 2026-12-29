@@ -23,16 +23,28 @@ const LABEL = { height: 20, gap: 2, char: 6.9 };
 const BACK = 52;
 const MOVE_MS = 380;
 
-/** The part of the map to show: everything, or one area with some room around it. */
-function viewOf(country: Country, area: string | null): View {
+/** Never closer than this share of the area, so that its outline still tells where we are. */
+const CLOSEST = 0.3;
+/** More names than this would cover the map: the dots stay, and the chosen one has its name. */
+export const MOST_NAMES = 16;
+
+/** The part of the map to show: everything, or the points of one area with room for their names. */
+function viewOf(country: Country, area: string | null, points: LatLon[]): View {
   const { height, areas } = MAP[country];
   if (!area) return { x: 0, y: 0, w: 1000 };
   const [west, south, east, north] = areas[area].box;
   const a = project(country, [north, west]);
   const b = project(country, [south, east]);
   const ratio = height / 1000;
-  const w = Math.max(b.x - a.x, (b.y - a.y) / ratio) * 1.35;
-  return { x: (a.x + b.x) / 2 - w / 2, y: (a.y + b.y) / 2 - (w * ratio) / 2, w };
+  const whole = Math.max(b.x - a.x, (b.y - a.y) / ratio) * 1.35;
+  if (!points.length) return { x: (a.x + b.x) / 2 - whole / 2, y: (a.y + b.y) / 2 - (whole * ratio) / 2, w: whole };
+  const at = points.map((p) => project(country, p));
+  const [xs, ys] = [at.map((p) => p.x), at.map((p) => p.y)];
+  const [x, y] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  // Names stand on both sides, hence more room across than up and down.
+  const spread = Math.max((Math.max(...xs) - Math.min(...xs)) * 2.6, ((Math.max(...ys) - Math.min(...ys)) / ratio) * 1.5);
+  const w = Math.min(whole, Math.max(spread, whole * CLOSEST));
+  return { x: x - w / 2, y: y - (w * ratio) / 2, w };
 }
 
 export function WineMap({
@@ -51,7 +63,8 @@ export function WineMap({
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [view, setView] = useState<View>(() => viewOf(country, area));
+  const points = area ? spots.filter((s) => s.area === area).map((s) => s.at) : [];
+  const [view, setView] = useState<View>(() => viewOf(country, area, points));
   const now = useRef(view);
 
   useEffect(() => {
@@ -62,7 +75,7 @@ export function WineMap({
 
   const shownCountry = useRef(country);
   useEffect(() => {
-    const [from, to] = [now.current, viewOf(country, area)];
+    const [from, to] = [now.current, viewOf(country, area, points)];
     const jump = shownCountry.current !== country || matchMedia("(prefers-reduced-motion: reduce)").matches;
     shownCountry.current = country;
     const start = performance.now();
@@ -74,7 +87,7 @@ export function WineMap({
       if (k < 1) frame = requestAnimationFrame(move);
     });
     return () => cancelAnimationFrame(frame);
-  }, [country, area]);
+  }, [country, area, points.join("|")]);
 
   const { height, areas } = MAP[country];
   const tall = (width * height) / 1000;
@@ -141,6 +154,20 @@ export function WineMap({
   );
 }
 
+/** Estates of one town would hide each other: they stand in a ring around it. */
+function spread<T extends { x: number; y: number }>(dots: T[]): T[] {
+  const towns = new Map<string, T[]>();
+  for (const d of dots) towns.set(`${Math.round(d.x)},${Math.round(d.y)}`, [...(towns.get(`${Math.round(d.x)},${Math.round(d.y)}`) ?? []), d]);
+  return [...towns.values()].flatMap((same) => {
+    if (same.length === 1) return same;
+    const radius = 7 + same.length * 2;
+    return same.map((d, i) => {
+      const angle = (2 * Math.PI * i) / same.length;
+      return { ...d, x: d.x + Math.cos(angle) * radius, y: d.y + Math.sin(angle) * radius };
+    });
+  });
+}
+
 /** Appellations as dots, with their names in two columns so that neighbours stay readable. */
 function Places({ spots, place, at, width, tall, onPlace, onKey }: {
   spots: Spot[];
@@ -151,11 +178,18 @@ function Places({ spots, place, at, width, tall, onPlace, onKey }: {
   onPlace: (place: string) => void;
   onKey: (e: React.KeyboardEvent, act: () => void) => void;
 }) {
-  const dots = spots
-    .map((spot) => ({ spot, ...at(spot.at), r: 5 + Math.min(9, Math.sqrt(spot.bottles) * 1.8), name: `${spot.name} (${spot.bottles})` }))
+  const dots = spread(spots.map((spot) => ({ spot, ...at(spot.at), r: 5 + Math.min(9, Math.sqrt(spot.bottles) * 1.8), name: `${spot.name} (${spot.bottles})` })))
     .sort((a, b) => a.x - b.x);
-  const sides = [dots.slice(0, Math.floor(dots.length / 2)), dots.slice(Math.floor(dots.length / 2))];
+  const wide = (name: string) => Math.min(width * 0.46, name.length * LABEL.char + 12);
+  // Half of the names on each side, unless a name would hide its own dot there.
+  const sides: (typeof dots)[] = [[], []];
+  dots.forEach((d, i) => {
+    const need = wide(d.name) + d.r + 8;
+    const [left, right] = [d.x > need, width - d.x > need];
+    sides[left === right ? Number(i >= Math.floor(dots.length / 2)) : Number(right)].push(d);
+  });
   const step = LABEL.height + LABEL.gap;
+  const crowded = dots.length > MOST_NAMES;
   return (
     <>
       {sides.map((side, right) => {
@@ -165,23 +199,26 @@ function Places({ spots, place, at, width, tall, onPlace, onKey }: {
         // Too low: push the column back up from its last name.
         for (let i = tops.length - 1, limit = tall - LABEL.height - 4; i >= 0; i--, limit = tops[i + 1] - step) tops[i] = Math.min(tops[i], limit);
         return sorted.map((d, i) => {
-          const w = Math.min(width * 0.46, d.name.length * LABEL.char + 12);
-          const tag = { x: right ? width - w - 4 : 4, y: tops[i], width: w, height: LABEL.height };
+          const w = wide(d.name);
+          const room = w < d.name.length * LABEL.char + 12 ? Math.floor((w - 12) / LABEL.char) : d.name.length;
+          const tag = { x: right ? width - w - 4 : 4, y: crowded ? Math.max(4, Math.min(d.y - LABEL.height / 2, tall - LABEL.height - 4)) : tops[i], width: w, height: LABEL.height };
           const chosen = place === d.spot.place;
+          const named = !crowded || chosen;
           return (
             <g
               key={d.spot.place}
               className={`place${chosen ? " chosen" : ""}`}
               role="button"
               tabIndex={0}
+              aria-label={d.name}
               aria-pressed={chosen}
               onClick={() => onPlace(d.spot.place)}
               onKeyDown={(e) => onKey(e, () => onPlace(d.spot.place))}
             >
-              <polyline points={elbow(tag, d, d.r).map((p) => `${p.x},${p.y}`).join(" ")} />
+              {named && <polyline points={elbow(tag, d, d.r).map((p) => `${p.x},${p.y}`).join(" ")} />}
               <circle cx={d.x} cy={d.y} r={d.r} />
-              <rect {...tag} rx={3} />
-              <text x={tag.x + 6} y={tag.y + LABEL.height / 2} dy="0.35em">{d.name}</text>
+              {named && <rect {...tag} rx={3} />}
+              {named && <text x={tag.x + 6} y={tag.y + LABEL.height / 2} dy="0.35em">{d.name.length > room ? `${d.name.slice(0, room - 1)}…` : d.name}</text>}
             </g>
           );
         });

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { euros, useI18n } from "../i18n";
-import { type Facet, type Filters, groupBy, keysOf, measure, nextFacet, type Row, rowsOf, sift, winesOf } from "../lib/facets";
+import { type Facet, type Filters, groupBy, keysOf, measure, nextFacet, type Row, rowsOf, sift, UNKNOWN, winesOf } from "../lib/facets";
 import { kin, type Link, LINKS } from "../lib/kin";
 import { type Country, MAP, originOf } from "../lib/origin";
 import type { Cellar, Wine } from "../types";
 import { Chosen, FacetBars, useLabel } from "./Facets";
 import { Choices, wineSubtitle, wineTitle } from "./ui";
-import { type Spot, WineMap } from "./WineMap";
+import { MOST_NAMES, type Spot, WineMap } from "./WineMap";
 import { WineRows } from "./WineRows";
 
 const LISTS: Facet[] = ["area", "appellation", "grape", "producer", "colour", "vintage"];
@@ -28,6 +28,7 @@ export function MapView({
   const { year } = cellar;
   const [link, setLink] = useState<Link>("area");
   const [list, setList] = useState<Facet>("area");
+  const [chosenDots, setChosenDots] = useState<{ zone: string; by: "appellation" | "producer" } | null>(null);
   const origin = focus && originOf(focus);
   const [country, setCountry] = useState<Country>(origin?.country ?? "france");
   const rows = useMemo(() => rowsOf(cellar, "inside"), [cellar]);
@@ -58,12 +59,18 @@ export function MapView({
   const areas = [...new Set(passing.flatMap((r) => (home(r)?.country === shown ? home(r)!.area : [])))];
   const zone = filters.area && MAP[shown].areas[filters.area] ? filters.area : filters.appellation !== undefined && areas.length === 1 ? areas[0] : null;
 
+  // One appellation covers all of Champagne or Alsace: there, estates tell more.
+  const inZone = around.filter((r) => home(r)?.country === shown && home(r)!.area === zone);
+  const points = (at: "at" | "home") => new Set(inZone.map((r) => home(r)![at].join())).size;
+  const usual = points("at") < 4 && points("home") > points("at") ? "producer" : "appellation";
+  const dots = (zone && chosenDots?.zone === zone && chosenDots.by) || usual;
+
   const spots = new Map<string, Spot>();
-  for (const row of around) {
+  for (const row of dots === "producer" ? sift(base, filters, year, "area", "producer") : around) {
     const from = home(row);
     if (from?.country !== shown) continue;
-    const place = keysOf(row, "appellation", year)[0];
-    const spot = spots.get(`${from.area}|${place}`) ?? { place, name: label("appellation", place), area: from.area, at: from.at, bottles: 0 };
+    const place = keysOf(row, dots, year)[0];
+    const spot = spots.get(`${from.area}|${place}`) ?? { place, name: dots === "producer" && place === UNKNOWN ? wineTitle(row.wine) : label(dots, place), area: from.area, at: dots === "producer" ? from.home : from.at, bottles: 0 };
     spots.set(`${from.area}|${place}`, { ...spot, bottles: spot.bottles + row.bottles });
   }
 
@@ -135,16 +142,25 @@ export function MapView({
       <WineMap
         country={shown}
         area={zone}
-        place={filters.appellation ?? null}
+        place={filters[dots] ?? null}
         spots={[...spots.values()]}
-        focus={origin?.country === shown ? origin.at : null}
+        focus={origin?.country === shown ? origin.home : null}
         onArea={(name) => {
           onFilters({ ...filters, area: name, appellation: undefined });
           setList(nextFacet("area", { ...filters, area: name }));
         }}
-        onPlace={(name) => choose("appellation", name)}
+        onPlace={(name) => choose(dots, name)}
         onBack={back}
       />
+      {zone && inZone.length > 0 && (
+        <Choices
+          label={t.dots}
+          options={[{ value: "appellation", label: t.byAppellation }, { value: "producer", label: t.byEstate }]}
+          value={dots}
+          onChange={(by) => setChosenDots({ zone, by: by as "appellation" | "producer" })}
+        />
+      )}
+      {zone && [...spots.values()].filter((s) => s.area === zone).length > MOST_NAMES && <p className="hint">{t.crowded}</p>}
       {open && (
         <>
           <Choices
