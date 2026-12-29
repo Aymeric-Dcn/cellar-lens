@@ -132,7 +132,7 @@ const en = {
   heldUrgent: "Do not wait too long for this one",
   showIn3d: "Show in 3D", findCamera: "Find with camera",
   // Map and statistics
-  map: "Map", france: "France", italy: "Italy", allGrapes: "All grapes", grape: "Grape", wholeMap: "Whole map",
+  map: "Map", france: "France", italy: "Italy", allGrapes: "All grapes", grape: "Grape",
   areas: {
     alsace: "Alsace", "beaujolais-bourgogne": "Burgundy and Beaujolais", bordeaux: "Bordeaux", champagne: "Champagne", corse: "Corsica", jura: "Jura",
     "languedoc-roussillon": "Languedoc-Roussillon", loire: "Loire", provence: "Provence", rhone: "Rhône", savoie: "Savoy", "sud-ouest": "South-West",
@@ -315,7 +315,7 @@ const fr: Dictionary = {
   heldBackHint: (n) => `Bons accords au-dessus de ${n} €. Choisissez « Grande occasion » pour les inclure.`,
   heldUrgent: "N'attendez pas trop pour celle-ci",
   showIn3d: "Voir en 3D", findCamera: "Trouver à la caméra",
-  map: "Carte", france: "France", italy: "Italie", allGrapes: "Tous les cépages", grape: "Cépage", wholeMap: "Toute la carte",
+  map: "Carte", france: "France", italy: "Italie", allGrapes: "Tous les cépages", grape: "Cépage",
   areas: {
     alsace: "Alsace", "beaujolais-bourgogne": "Bourgogne et Beaujolais", bordeaux: "Bordeaux", champagne: "Champagne", corse: "Corse", jura: "Jura",
     "languedoc-roussillon": "Languedoc-Roussillon", loire: "Loire", provence: "Provence", rhone: "Vallée du Rhône", savoie: "Savoie", "sud-ouest": "Sud-Ouest",

@@ -132,8 +132,12 @@ export function MapView({
           setPlace(null);
         }}
         onPlace={(name) => setPlace(name === place ? null : name)}
+        onBack={() => {
+          setArea(null);
+          setPlace(null);
+        }}
       />
-      {zone ? <button onClick={() => { setArea(null); setPlace(null); }}>{t.wholeMap}</button> : areas.length > 0 && <p className="hint">{t.mapHint}</p>}
+      {!zone && areas.length > 0 && <p className="hint">{t.mapHint}</p>}
       {!zone && areas.length > 1 && (
         <div className="bars">
           {areas.map(({ name, bottles: n }) => (

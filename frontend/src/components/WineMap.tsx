@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { elbow } from "../lib/callouts";
 import { type Country, type LatLon, MAP, project } from "../lib/origin";
+import { Arrow } from "./Guide";
 
 export interface Spot {
   /** Appellation, or "" for the wines only known by their area. */
@@ -17,6 +18,8 @@ interface View {
 }
 
 const LABEL = { height: 20, gap: 2, char: 6.9 };
+/** Kept clear at the top of an area for the way back. */
+const BACK = 52;
 const MOVE_MS = 380;
 
 /** The part of the map to show: everything, or one area with some room around it. */
@@ -32,7 +35,7 @@ function viewOf(country: Country, area: string | null): View {
 }
 
 export function WineMap({
-  country, area, place, spots, focus, onArea, onPlace,
+  country, area, place, spots, focus, onArea, onPlace, onBack,
 }: {
   country: Country;
   area: string | null;
@@ -42,6 +45,7 @@ export function WineMap({
   focus: LatLon | null;
   onArea: (area: string) => void;
   onPlace: (place: string) => void;
+  onBack: () => void;
 }) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
@@ -131,6 +135,7 @@ export function WineMap({
           {focus && <circle className="focus" cx={at(focus).x} cy={at(focus).y} r={area ? 13 : 17} />}
         </svg>
       )}
+      {area && <button className="map-back" onClick={onBack}><Arrow back />{t[country]}</button>}
     </div>
   );
 }
@@ -156,7 +161,7 @@ function Places({ spots, place, at, width, tall, onPlace, onKey }: {
       {sides.map((side, right) => {
         const sorted = [...side].sort((a, b) => a.y - b.y);
         const tops: number[] = [];
-        sorted.forEach((d, i) => tops.push(Math.max(d.y - LABEL.height / 2, i ? tops[i - 1] + step : 4)));
+        sorted.forEach((d, i) => tops.push(Math.max(d.y - LABEL.height / 2, i ? tops[i - 1] + step : right ? 4 : BACK)));
         // Too low: push the column back up from its last name.
         for (let i = tops.length - 1, limit = tall - LABEL.height - 4; i >= 0; i--, limit = tops[i + 1] - step) tops[i] = Math.min(tops[i], limit);
         return sorted.map((d, i) => {
