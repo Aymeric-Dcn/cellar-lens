@@ -1,0 +1,34 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - cellar:/data
+    ports:
+      # This machine only. Phones come in through HTTPS, which the camera requires.
+      - "127.0.0.1:8000:8000"
+    extra_hosts:
+      # Lets OLLAMA_URL=http://host.docker.internal:11434 reach Ollama on the host.
+      - "host.docker.internal:host-gateway"
+
+  # docker compose --profile https up -d
+  https:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      CELLAR_HOST: ${CELLAR_HOST:-cellar.local}
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - app
+
+volumes:
+  cellar:
+  caddy:

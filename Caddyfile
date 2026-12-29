@@ -1,0 +1,11 @@
+{
+	# Lets phones connect by IP address too
+	default_sni {$CELLAR_HOST}
+}
+
+# HTTPS on the local network, with a certificate signed by Caddy itself.
+{$CELLAR_HOST} {
+	tls internal
+	encode
+	reverse_proxy app:8000
+}
