@@ -108,6 +108,11 @@ docker compose cp my-cellar app:/tmp/my-cellar
 docker compose exec app python -m cellarlens.importer /tmp/my-cellar/cellar.json
 ```
 
+A phone scan makes the view photorealistic. Record the room as a Gaussian splat (Scaniverse, for
+example), export it as SPZ, and add `"scan": "scan.spz"` to `room`. The scan has to be in room
+coordinates: metres, y up, floor at 0, x and z starting at the middle of the back wall. The slots
+are then tappable on the scan itself, and bottles added later are drawn over it.
+
 Keep that folder out of a public repository: it shows what you own and where.
 
 When racks touch each other there is no room for markers beside them. Choose "In four empty slots"

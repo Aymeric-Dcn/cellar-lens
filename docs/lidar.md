@@ -18,7 +18,6 @@ fill that gap today. A small native iOS app could replace them.
    four corners of the slots and fit a plane through them.
 3. Attach one anchor per rack and save the `ARWorldMap`, so the next visit finds the racks again.
 4. Draw rings and tags with the same geometry as `frontend/src/lib/rack.ts`.
-5. Optional: export the scanned room as USDZ or glTF and show it behind the 3D racks.
 
-The scan stays a backdrop on purpose. A mesh does not know what a bottle is, and it is out of date
+Scans are already used for the 3D view: see "Starting from a full cellar" in the README. The scan stays a backdrop on purpose. A mesh does not know what a bottle is, and it is out of date
 as soon as one is moved; the inventory is what keeps the 3D view right.
