@@ -29,6 +29,7 @@ the right bottles light up.
   each tied to its name by a line, and the arrows fly the camera from one to the next.
 - **Wines on a map.** France and Italy by wine area, then by appellation. Pick a grape to see its appellations, an
   appellation to see its grapes, or a producer, a colour, a vintage: each choice narrows the others down.
+  Estates stand in their own town, read on the label or found with the price.
   From a bottle, see what else shares its area, its appellation, its grapes or its producer.
 - **Statistics on anything.** Sort by any of fourteen criteria, cross it with another, count bottles, wines or money, and
   filter as much as you like.
