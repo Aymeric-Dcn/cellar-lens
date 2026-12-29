@@ -1,0 +1,110 @@
+/** Shapes and materials of the 3D cellar. Lengths are in metres. */
+import * as THREE from "three";
+import type { Colour, Wine } from "../types";
+
+export const BOTTLE_RADIUS = 0.037;
+export const BOTTLE_LENGTH = 0.3;
+export const RACK_DEPTH = 0.26;
+
+/** Glass seen from the front, and the capsule: how you tell wines apart in a dark cellar. */
+export const GLASS: Record<Colour, string> = {
+  red: "#2c4a38",
+  white: "#8fa06a",
+  rose: "#e39a94",
+  sparkling: "#3b5a46",
+  sweet: "#d9a441",
+  fortified: "#4a2a1c",
+};
+export const CAPSULE: Record<Colour, string> = {
+  red: "#8e1f45",
+  white: "#d8d6a8",
+  rose: "#ee9c96",
+  sparkling: "#d6b75a",
+  sweet: "#e08a2c",
+  fortified: "#6b3a22",
+};
+
+const profile = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector2(x, y));
+
+/** Stands on its base at y = 0, neck up. */
+export const glassGeometry = () =>
+  new THREE.LatheGeometry(
+    profile([
+      [0, 0.008], [0.03, 0.002], [0.036, 0.006], [BOTTLE_RADIUS, 0.014], [BOTTLE_RADIUS, 0.19],
+      [0.034, 0.205], [0.024, 0.222], [0.0155, 0.238], [0.0145, 0.25],
+    ]),
+    28,
+  );
+
+export const capsuleGeometry = () =>
+  new THREE.LatheGeometry(
+    profile([
+      [0.0147, 0.236], [0.0152, 0.24], [0.0148, 0.288], [0.0165, 0.29], [0.0165, 0.298],
+      [0.014, BOTTLE_LENGTH], [0, BOTTLE_LENGTH],
+    ]),
+    24,
+  );
+
+/** The label wraps the front third of the bottle. */
+const LABEL_ANGLE = 2.1;
+const LABEL_HEIGHT = 0.095;
+export const labelGeometry = () => {
+  const geometry = new THREE.CylinderGeometry(
+    BOTTLE_RADIUS + 0.0006, BOTTLE_RADIUS + 0.0006, LABEL_HEIGHT, 32, 1, true,
+    -LABEL_ANGLE / 2, LABEL_ANGLE,
+  );
+  geometry.translate(0, 0.095, 0);
+  return geometry;
+};
+
+const LABEL_PX = { width: 420, height: 512 };
+
+/** A plain label with the wine's name, replaced by the real photo when there is one. */
+export function labelTexture(wine: Wine, photoUrl: string | null, onLoad: () => void) {
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, LABEL_PX);
+  const g = canvas.getContext("2d")!;
+  const { width, height } = LABEL_PX;
+  g.fillStyle = "#f3f2ea";
+  g.fillRect(0, 0, width, height);
+  g.fillStyle = CAPSULE[wine.colour];
+  g.fillRect(0, 0, width, 26);
+  g.fillStyle = "#1e2a26";
+  g.textAlign = "center";
+  const font = '"Bricolage Grotesque Variable", sans-serif';
+  let y = 120;
+  y = write(g, wine.producer, `500 38px ${font}`, y, 44);
+  y = write(g, wine.name, `700 54px ${font}`, y + 34, 58);
+  if (wine.vintage) write(g, String(wine.vintage), `500 60px ${font}`, Math.max(y + 46, 440), 60);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  if (photoUrl) {
+    const image = new Image();
+    image.onload = () => {
+      const scale = Math.max(width / image.width, height / image.height);
+      const [w, h] = [image.width * scale, image.height * scale];
+      g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+      texture.needsUpdate = true;
+      onLoad();
+    };
+    image.src = photoUrl;
+  }
+  return texture;
+}
+
+function write(g: CanvasRenderingContext2D, text: string, font: string, y: number, step: number) {
+  g.font = font;
+  let line = "";
+  for (const word of text.split(" ")) {
+    const longer = line ? `${line} ${word}` : word;
+    if (line && g.measureText(longer).width > LABEL_PX.width - 50) {
+      g.fillText(line, LABEL_PX.width / 2, y);
+      y += step;
+      line = word;
+    } else line = longer;
+  }
+  g.fillText(line, LABEL_PX.width / 2, y);
+  return y + step / 2;
+}
