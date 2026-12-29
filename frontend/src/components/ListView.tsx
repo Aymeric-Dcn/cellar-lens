@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { euros, type Lang, useI18n } from "../i18n";
 import { isUnknown } from "../lib/groups";
+import { drunkOnce } from "../lib/drunk";
 import { lookAlikes } from "../lib/duplicates";
 import type { Bottle, Cellar } from "../types";
 import { StatsView } from "./StatsView";
@@ -26,11 +27,11 @@ export function ListView({
   const [shown, setShown] = useState<Shown>("inside");
   const pairs = useMemo(() => lookAlikes(cellar.wines), [cellar.wines]);
   const drunk = shown === "drunk";
-  const belongs = (b: Bottle) => (b.opened_at ? shown === "drunk" : shown === (b.empty ? "empty" : "inside"));
+  const listed = drunk ? drunkOnce(cellar.bottles) : cellar.bottles.filter((b) => !b.opened_at && shown === (b.empty ? "empty" : "inside"));
 
   const byWine = new Map<number, Bottle[]>();
-  for (const b of cellar.bottles)
-    if (b.wine_id !== null && belongs(b)) byWine.set(b.wine_id, [...(byWine.get(b.wine_id) ?? []), b]);
+  for (const b of listed)
+    if (b.wine_id !== null) byWine.set(b.wine_id, [...(byWine.get(b.wine_id) ?? []), b]);
   const words = plain(search).split(/\s+/).filter(Boolean);
   const wines = cellar.wines
     .filter((w) => byWine.has(w.id))
