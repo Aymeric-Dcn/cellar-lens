@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bottle, Cellar, Recommendation, Wine } from "../types";
 import { rack } from "./fixtures";
-import { bestPicks, soonPicks, step } from "./guide";
+import { bestPicks, pageOf, type Pick, soonPicks, step } from "./guide";
 
 const bottle = (id: number, wine_id: number, more: Partial<Bottle> = {}) =>
   ({ id, wine_id, rack_id: 1, row: 0, col: id, opened_at: null, empty: false, ...more }) as Bottle;
@@ -25,6 +25,15 @@ describe("guide", () => {
 
   it("starts with the wine that waits the least, and never shows an empty bottle", () => {
     expect(soonPicks(cellar).map((p) => p.bottle.id)).toEqual([4, 2]);
+  });
+
+  it("offers five at a time until there are none left, then starts again", () => {
+    const all = Array.from({ length: 12 }, (_, i) => i) as unknown as Pick[];
+    expect(pageOf(all, 0)).toEqual({ from: 0, shown: [0, 1, 2, 3, 4], more: 5 });
+    expect(pageOf(all, 1)).toEqual({ from: 5, shown: [5, 6, 7, 8, 9], more: 2 });
+    expect(pageOf(all, 2)).toEqual({ from: 10, shown: [10, 11], more: 0 });
+    expect(pageOf(all, 3).from).toBe(0);
+    expect(pageOf([], 0)).toEqual({ from: 0, shown: [], more: 0 });
   });
 
   it("goes round with the arrows", () => {

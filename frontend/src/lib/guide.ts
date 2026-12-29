@@ -10,7 +10,7 @@ export interface Pick {
   status: Status;
 }
 
-/** More than this and the screen is all name tags. */
+/** Offered at a time. More than this and the screen is all name tags. */
 export const SHOWN = 5;
 
 const pick = (cellar: Cellar, wineId: number, bottleIds: number[] | null, reasons: string[] = []): Pick[] => {
@@ -26,13 +26,20 @@ const pick = (cellar: Cellar, wineId: number, bottleIds: number[] | null, reason
 };
 
 export const bestPicks = (cellar: Cellar, result: Recommendation): Pick[] =>
-  result.suggestions.flatMap((s) => pick(cellar, s.wine_id, s.bottle_ids, s.reasons)).slice(0, SHOWN);
+  result.suggestions.flatMap((s) => pick(cellar, s.wine_id, s.bottle_ids, s.reasons));
 
 export const soonPicks = (cellar: Cellar): Pick[] =>
   cellar.wines
     .filter((w) => w.status === "drink_soon")
     .sort((a, b) => a.drink_to - b.drink_to || a.id - b.id)
     .flatMap((w) => pick(cellar, w.id, null));
+
+/** A few at a time, and how many the next page has. Past the end, it starts again. */
+export function pageOf(picks: Pick[], page: number) {
+  const pages = Math.max(1, Math.ceil(picks.length / SHOWN));
+  const from = (page % pages) * SHOWN;
+  return { from, shown: picks.slice(from, from + SHOWN), more: Math.min(SHOWN, Math.max(0, picks.length - from - SHOWN)) };
+}
 
 /** The next one, starting over after the last. Null is the view of the whole cellar. */
 export const step = (at: number | null, by: 1 | -1, count: number): number | null =>
