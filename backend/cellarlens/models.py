@@ -1,0 +1,127 @@
+"""Database tables.
+
+A Wine is what the label says. A Bottle is one physical bottle of that wine,
+sitting in one slot of one rack (or not placed yet).
+"""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, String, Text, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Rack(Base):
+    __tablename__ = "racks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    rows: Mapped[int]
+    cols: Mapped[int]
+    # Odd rows are shifted by half a slot, as in stacked or diamond racks.
+    staggered: Mapped[bool] = mapped_column(default=False)
+    # Real dimensions. The camera view depends on them.
+    slot_w_mm: Mapped[float] = mapped_column(default=100)
+    slot_h_mm: Mapped[float] = mapped_column(default=100)
+    marker_mm: Mapped[float] = mapped_column(default=50)
+    # Placement in the 3D view, in metres and degrees.
+    x: Mapped[float] = mapped_column(default=0)
+    y: Mapped[float] = mapped_column(default=0)
+    z: Mapped[float] = mapped_column(default=0)
+    rotation: Mapped[float] = mapped_column(default=0)
+
+
+class Wine(Base):
+    __tablename__ = "wines"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    producer: Mapped[str] = mapped_column(String(160), default="")
+    name: Mapped[str] = mapped_column(String(200))
+    appellation: Mapped[str] = mapped_column(String(160), default="")
+    region: Mapped[str] = mapped_column(String(120), default="")
+    country: Mapped[str] = mapped_column(String(80), default="")
+    vintage: Mapped[int | None]
+    colour: Mapped[str] = mapped_column(String(16))
+    style: Mapped[str] = mapped_column(String(24))
+    grapes: Mapped[list[str]] = mapped_column(JSON, default=list)
+    price: Mapped[float | None]
+    drink_from: Mapped[int]
+    peak_from: Mapped[int]
+    peak_to: Mapped[int]
+    drink_to: Mapped[int]
+    # appellation | style | ai | manual
+    window_source: Mapped[str] = mapped_column(String(16))
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+    bottles: Mapped[list["Bottle"]] = relationship(
+        back_populates="wine", cascade="all, delete-orphan"
+    )
+    photos: Mapped[list["Photo"]] = relationship(
+        back_populates="wine", cascade="all, delete-orphan"
+    )
+
+
+class Bottle(Base):
+    __tablename__ = "bottles"
+    __table_args__ = (
+        # One bottle per slot, among the bottles still in the cellar.
+        Index(
+            "one_bottle_per_slot",
+            "rack_id",
+            "row",
+            "col",
+            unique=True,
+            sqlite_where=text("opened_at IS NULL AND rack_id IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "(rack_id IS NULL) = (row IS NULL) AND (row IS NULL) = (col IS NULL)",
+            name="slot_is_complete",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wine_id: Mapped[int] = mapped_column(ForeignKey("wines.id", ondelete="CASCADE"))
+    rack_id: Mapped[int | None] = mapped_column(ForeignKey("racks.id"))
+    row: Mapped[int | None]
+    col: Mapped[int | None]
+    added_at: Mapped[datetime] = mapped_column(default=now)
+    opened_at: Mapped[datetime | None]
+    rating: Mapped[int | None]
+    tasting_note: Mapped[str] = mapped_column(Text, default="")
+
+    wine: Mapped[Wine] = relationship(back_populates="bottles")
+    photos: Mapped[list["Photo"]] = relationship(
+        back_populates="bottle", cascade="all, delete-orphan"
+    )
+
+
+class Photo(Base):
+    """A label photo belongs to a wine, a place photo to one bottle."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    wine_id: Mapped[int | None] = mapped_column(ForeignKey("wines.id", ondelete="CASCADE"))
+    bottle_id: Mapped[int | None] = mapped_column(ForeignKey("bottles.id", ondelete="CASCADE"))
+    filename: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+    wine: Mapped[Wine | None] = relationship(back_populates="photos")
+    bottle: Mapped[Bottle | None] = relationship(back_populates="photos")
+
+
+class DishProfile(Base):
+    """A dish the AI already described, so it is only asked once."""
+
+    __tablename__ = "dish_profiles"
+
+    dish: Mapped[str] = mapped_column(String(200), primary_key=True)
+    weights: Mapped[dict[str, float]] = mapped_column(JSON)
