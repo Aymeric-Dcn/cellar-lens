@@ -9,11 +9,12 @@ export interface Selection {
   bottleId: number | null;
 }
 
+/** The model is sharp and loads at once. The scan is heavy, so it waits to be asked for. */
 function prefersScan() {
   try {
-    return localStorage.getItem("view") !== "model";
+    return localStorage.getItem("view") === "real";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -113,7 +114,7 @@ export function CellarView({
               <div className="view-switch">
                 <Choices
                   label={t.view}
-                  options={[{ value: true as boolean, label: t.viewReal }, { value: false as boolean, label: t.viewModel }]}
+                  options={[{ value: false as boolean, label: t.viewModel }, { value: true as boolean, label: t.viewReal }]}
                   value={real}
                   onChange={(on) => {
                     setReal(on);
