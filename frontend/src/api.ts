@@ -1,0 +1,95 @@
+import type {
+  Bottle,
+  Cellar,
+  LabelDraft,
+  Rack,
+  RackIn,
+  Recommendation,
+  RecommendIn,
+  Session,
+  Slot,
+  Wine,
+  WineIn,
+} from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    /** 0 when the server could not be reached at all. */
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const form = body instanceof FormData;
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body && !form ? { "Content-Type": "application/json" } : undefined,
+      body: form ? body : body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "offline");
+  }
+  if (!response.ok) {
+    const answer = await response.json().catch(() => null);
+    const detail = answer?.detail;
+    throw new ApiError(response.status, typeof detail === "string" ? detail : "");
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const api = {
+  session: () => call<Session>("GET", "/session"),
+  signIn: (password: string) => call<void>("POST", "/session", { password }),
+  cellar: () => call<Cellar>("GET", "/cellar"),
+
+  createRack: (rack: RackIn) => call<Rack>("POST", "/racks", rack),
+  updateRack: (id: number, rack: RackIn) => call<Rack>("PUT", `/racks/${id}`, rack),
+  deleteRack: (id: number) => call<void>("DELETE", `/racks/${id}`),
+
+  createWine: (wine: WineIn) => call<Wine>("POST", "/wines", wine),
+  updateWine: (id: number, wine: WineIn) => call<Wine>("PUT", `/wines/${id}`, wine),
+  deleteWine: (id: number) => call<void>("DELETE", `/wines/${id}`),
+
+  addBottles: (wine_id: number, slots: Slot[], unplaced: number) =>
+    call<Bottle[]>("POST", "/bottles", { wine_id, slots, unplaced }),
+  moveBottle: (id: number, slot: Slot | null) =>
+    call<Bottle[]>("POST", `/bottles/${id}/move`, { slot }),
+  openBottle: (id: number, rating: number | null, tasting_note: string) =>
+    call<Bottle>("POST", `/bottles/${id}/open`, { rating, tasting_note }),
+  restoreBottle: (id: number) => call<Bottle>("POST", `/bottles/${id}/restore`),
+
+  readLabel: (photos: Blob[]) => {
+    const form = new FormData();
+    for (const photo of photos) form.append("files", photo, "label.jpg");
+    return call<LabelDraft>("POST", "/labels/read", form);
+  },
+  addPhoto: (owner: { wine_id: number } | { bottle_id: number }, photo: Blob) => {
+    const form = new FormData();
+    form.append("file", photo, "photo.jpg");
+    for (const [key, value] of Object.entries(owner)) form.append(key, String(value));
+    return call<{ id: number }>("POST", "/photos", form);
+  },
+  deletePhoto: (id: number) => call<void>("DELETE", `/photos/${id}`),
+  photoUrl: (id: number) => `/api/photos/${id}`,
+
+  recommend: (query: RecommendIn) => call<Recommendation>("POST", "/recommend", query),
+};
+
+/** Shrink on the phone: cellar connections are slow, and iPhone HEIC becomes JPEG. */
+export async function shrinkPhoto(file: Blob, maxSide = 1600): Promise<Blob> {
+  const image = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("photo"))), "image/jpeg", 0.85),
+  );
+}
