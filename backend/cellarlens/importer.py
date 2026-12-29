@@ -6,7 +6,8 @@ Each rack is drawn as text, one character per place, seen from the front:
             "KK  ."]
 
 A space is a niche, a dot an empty slot, and a letter a bottle whose look is
-given in "legend". The labels are read later, in the app.
+given in "legend". The labels are read later, in the app, unless the entry says
+what it is: "wine": {"name": ..., "colour": ...}.
 
 With --add, racks whose name is new are added to a cellar already in use, and
 everything else in it is left alone. A file named - is read from standard input,
@@ -64,9 +65,13 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
                     slots[sign].append({"rack_id": rack["id"], "row": r, "col": c})
         for sign, places in slots.items():
             look = dict(plan["legend"][sign])
+            wine = look.pop("wine", None)
             flags = {k: look.pop(k, False) for k in ("flipped", "empty")}
             body = {"slots": places, "look": look, **flags}
             send("POST", "/bottles/unidentified", json=body)
+            if wine:
+                wine_id = send("POST", "/wines", json=wine)["id"]
+                send("POST", "/bottles", json={"wine_id": wine_id, "slots": places})
             added += len(places)
     # Last, so that the bottles above count as already visible in the scan.
     if scan := plan.get("room", {}).get("scan"):

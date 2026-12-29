@@ -134,6 +134,7 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
         ALTER TABLE rooms DROP COLUMN scan_file;
         ALTER TABLE rooms DROP COLUMN scanned_at;
         ALTER TABLE rooms DROP COLUMN decor;
+        ALTER TABLE racks DROP COLUMN place;
         ALTER TABLE bottles DROP COLUMN empty;
         ALTER TABLE wines DROP COLUMN value_low;
         ALTER TABLE wines DROP COLUMN value_high;
@@ -147,3 +148,18 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
     assert room["scan"] is None
     slot = {"rack_id": 1, "row": 0, "col": 1}
     assert client.post("/api/bottles/unidentified", json={"slots": [slot]}).status_code == 409
+
+
+def test_a_second_cellar_with_known_wines(client, real, tmp_path):
+    wine = {"name": "Pauillac", "appellation": "Pauillac", "colour": "red", "vintage": 2009}
+    plan = {
+        "legend": {"A": {"glass": "#10160f", "flipped": True, "wine": wine}, "b": {}},
+        "racks": [{"name": "Shelf 1", "place": "Fridge", "material": "cabinet", "map": ["AbA"]}],
+    }
+    assert load(client, plan, tmp_path) == 3
+    cellar = client.get("/api/cellar").json()
+    rack = next(r for r in cellar["racks"] if r["place"] == "Fridge")
+    inside = [b for b in cellar["bottles"] if b["rack_id"] == rack["id"]]
+    assert len({b["wine_id"] for b in inside if b["flipped"]}) == 1
+    assert [b["wine_id"] for b in inside].count(None) == 1
+    assert {r["place"] for r in cellar["racks"] if r is not rack} == {""}
