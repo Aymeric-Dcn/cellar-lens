@@ -177,6 +177,12 @@ Development: `pip install -r requirements-dev.txt`, then `pytest` and `ruff chec
 Backup: everything is in the `cellar` volume, or `data/` without Docker. The Bottles screen exports
 a CSV.
 
+## When the cellar cannot be reached
+
+The app shows the last known inventory and keeps trying. The usual cause is a server that fell
+asleep: on a Mac, run `caffeinate -s` while it is plugged in, or use a computer that never sleeps,
+such as a Raspberry Pi 5.
+
 ## Known limits
 
 - Drinking windows and pairings are general guidelines written by hand, not data from producers.
