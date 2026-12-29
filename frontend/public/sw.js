@@ -16,21 +16,35 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// A phone that changes network, or a computer that fell asleep, leaves requests hanging.
+const PATIENCE_MS = 6000;
+// Opening the app asks three things in a row: wait for the first one only.
+let silentAt = 0;
+
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
+  // Without a copy to show instead, waiting longer is the better choice.
+  const known = await cache.match(request);
+  const patience = Date.now() - silentAt < 20_000 ? 1500 : PATIENCE_MS;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), known ? patience : PATIENCE_MS * 4);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { signal: stop.signal });
+    silentAt = 0;
     if (response.ok) cache.put(request, response.clone());
     // Signed out: forget the private data too.
     if (response.status === 401) await caches.delete(CACHE);
     return response;
   } catch (error) {
+    silentAt = Date.now();
     const cached = await cache.match(request);
     if (!cached) throw error;
     // Tell the app, so it can say that it is showing old data.
     const headers = new Headers(cached.headers);
     headers.set("X-From-Cache", "1");
     return new Response(cached.body, { status: cached.status, headers });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
