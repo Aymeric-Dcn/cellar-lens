@@ -19,6 +19,9 @@ the right bottles light up.
 - **Choose.** Give a dish (English or French), a colour, a budget and an occasion. On an ordinary
   evening, bottles above `KEEP_ABOVE` are held back, and you are told if one of them cannot wait.
 - **Find.** Rings and name tags drawn live over the real rack. Tap any bottle to identify it.
+- **Know what it is worth.** Claude looks up today's shop price of a wine, with its sources, and
+  the app adds up the cellar and lists the finest and oldest bottles.
+- **Keep the empties.** A bottle kept as a souvenir stays in its place in 3D without being counted.
 - **Anywhere.** Shared between phones, installable, and readable offline inside the cellar.
 
 It cannot detect corked wine: that comes from a molecule (TCA) in the cork, not from age.
@@ -55,7 +58,12 @@ PYTHONPATH=backend uvicorn cellarlens.main:create_app --factory --port 8000
 | Ollama | `OLLAMA_URL` | Free and local. Run `ollama pull qwen3-vl:4b` first. From Docker, the URL is `http://host.docker.internal:11434`. |
 | None | nothing | Fill in the form by hand. Everything else works. |
 
-The AI only reads labels and describes dishes missing from the built-in list. It never picks the
+The interface is in English or French: it follows the browser, and the Bottles tab has a switch.
+
+Price lookups need Claude, since they search the web: a few cents per wine, and only when you ask.
+They are rough retail estimates, not an appraisal.
+
+The AI only reads labels, looks up prices and describes dishes missing from the built-in list. It never picks the
 wine: ranking is plain, tested arithmetic in `backend/cellarlens/sommelier/recommend.py`.
 
 ## On your phone
@@ -106,6 +114,7 @@ or remove some by tapping or dragging a square, and it moves on to the next grou
 ```
 
 A space is a niche, a dot an empty slot, a letter a bottle that looks like its entry in `legend`.
+Add `"empty": true` to an entry for bottles that are only there for show.
 `room` is optional; its pictures (`floor`, `ceiling`, `terracotta`) dress the 3D view.
 
 ```sh
@@ -115,6 +124,10 @@ docker compose exec app python -m cellarlens.importer /tmp/my-cellar/cellar.json
 
 Racks can also be a `shelf`, for standing bottles, or a `pile`. To add racks later without touching
 the bottles already there, import another file with `--add`: only racks with a new name are created.
+
+```sh
+docker compose exec -T app python -m cellarlens.importer --add - < more-racks.json
+```
 
 A phone scan makes the view photorealistic. Record the room as a Gaussian splat (Scaniverse, for
 example), export it as SPZ, and add `"scan": "scan.spz"` to `room`. The scan has to be in room
