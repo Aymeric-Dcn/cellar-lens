@@ -151,6 +151,11 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .suggestion .suggestion-name { grid-column: 2; display: grid; }
 .suggestion .suggestion-price { grid-column: 3; font-variant-numeric: tabular-nums; font-weight: 600; }
 .suggestion-why { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; font-size: 0.92rem; }
+.find { padding: 0.6rem 0; display: grid; grid-template-columns: 18px 1fr auto; gap: 0 0.6rem; }
+.find .dot { width: 18px; height: 18px; margin-top: 1.4rem; border-radius: 50%; background: var(--wine); border: 1px solid #0003; }
+.find > div { min-width: 0; display: grid; line-height: 1.35; }
+.find p, .find .source { font-size: 0.92rem; }
+.find b { margin-top: 1.25rem; font-weight: 600; white-space: nowrap; }
 .suggestion-place { font-size: 0.875rem; color: var(--ink-soft); }
 .pair-check { display: grid; gap: 0.7rem; padding: 0.9rem 0; border-top: 1px solid var(--stone); }
 .twins { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }

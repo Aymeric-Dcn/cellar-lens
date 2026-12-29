@@ -132,6 +132,25 @@ export interface Dish {
   fr: string;
   classic: boolean;
 }
+/** A wine that is not in the cellar, found on the web. */
+export interface Find {
+  kind: "close" | "cheaper" | "finer" | "surprise";
+  producer: string;
+  name: string;
+  appellation: string;
+  region: string;
+  country: string;
+  colour: Colour;
+  low: number | null;
+  high: number | null;
+  why_fr: string;
+  why_en: string;
+  source: { url: string; title: string };
+}
+export interface Discovery {
+  found_at: string;
+  finds: Find[];
+}
 export interface Suggestion {
   wine_id: number;
   bottle_ids: number[];

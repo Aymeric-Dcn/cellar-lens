@@ -124,7 +124,7 @@ export function BottleSheet({
             {bottle.empty && <p className="hint">{t.thrownHint}</p>}
           </>
         )}
-        <Around cellar={cellar} wine={wine} onMap={onMap} onDish={onDish} onOther={onOther} />
+        <Around cellar={cellar} wine={wine} canSearch={canValue} onMap={onMap} onDish={onDish} onOther={onOther} />
       </>
     ),
     crop: () => (

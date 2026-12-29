@@ -4,12 +4,14 @@ import { useI18n } from "../i18n";
 import { closest } from "../lib/kin";
 import { originOf } from "../lib/origin";
 import type { Cellar, Dish, Wine } from "../types";
+import { Discover } from "./Discover";
 import { WineRows } from "./WineRows";
 
 /** What to eat with a wine, and what else to open when it is gone. */
-export function Around({ cellar, wine, onMap, onDish, onOther }: {
+export function Around({ cellar, wine, canSearch, onMap, onDish, onOther }: {
   cellar: Cellar;
   wine: Wine;
+  canSearch: boolean;
   onMap: () => void;
   onDish: (dish: string) => void;
   onOther: (bottleId: number) => void;
@@ -43,6 +45,7 @@ export function Around({ cellar, wine, onMap, onDish, onOther }: {
           <WineRows cellar={cellar} wines={near.map((n) => n.wine)} right={(w) => t[`link_${near.find((n) => n.wine === w)!.link}`]} onOpen={onOther} />
         </>
       )}
+      <Discover key={wine.id} wine={wine} canSearch={canSearch} />
       {originOf(wine) && <button onClick={onMap}>{t.onMap}</button>}
     </>
   );
