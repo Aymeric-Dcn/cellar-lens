@@ -90,7 +90,8 @@ Two visible markers are enough. Without markers, freeze the picture and drag its
 
 Nobody wants to type in 300 bottles before seeing anything. Draw the racks as text, one character
 per place, and import them: the bottles appear in 3D right away, marked "to identify". Then
-photograph one label and tap every bottle of that wine in one go.
+photograph one label for a whole group: the app finds the neighbouring bottles with the same capsule, you add
+or remove some by tapping or dragging a square, and it moves on to the next group.
 
 ```json
 {
@@ -111,6 +112,9 @@ A space is a niche, a dot an empty slot, a letter a bottle that looks like its e
 docker compose cp my-cellar app:/tmp/my-cellar
 docker compose exec app python -m cellarlens.importer /tmp/my-cellar/cellar.json
 ```
+
+Racks can also be a `shelf`, for standing bottles, or a `pile`. To add racks later without touching
+the bottles already there, import another file with `--add`: only racks with a new name are created.
 
 A phone scan makes the view photorealistic. Record the room as a Gaussian splat (Scaniverse, for
 example), export it as SPZ, and add `"scan": "scan.spz"` to `room`. The scan has to be in room
