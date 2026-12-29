@@ -43,6 +43,8 @@ const en = {
   openAsk: "How was it?", confirmOpen: "Save and free the slot",
   deleteWine: "Delete this wine",
   deleteWineAsk: "Delete this wine, its bottles and photos? This cannot be undone.",
+  view: "View", viewReal: "Real", viewModel: "Model",
+  scanLoading: "Loading the scan…", scanFailed: "The scan could not be loaded. Showing the model.",
   // To identify, real cellars
   unknownBottle: "Bottle to identify", identify: "Identify it", notThere: "No longer there",
   unknownHint: "Photograph its label, then tap all the bottles of the same wine at once.",
@@ -153,6 +155,8 @@ const fr: Dictionary = {
   openAsk: "Alors, ce vin ?", confirmOpen: "Enregistrer et libérer la place",
   deleteWine: "Supprimer ce vin",
   deleteWineAsk: "Supprimer ce vin, ses bouteilles et ses photos ? C'est définitif.",
+  view: "Vue", viewReal: "Réelle", viewModel: "Modèle",
+  scanLoading: "Chargement du scan…", scanFailed: "Le scan n'a pas pu être chargé. Voici le modèle.",
   unknownBottle: "Bouteille à identifier", identify: "L'identifier", notThere: "Plus là",
   unknownHint: "Photographiez son étiquette, puis touchez toutes les bouteilles du même vin d'un coup.",
   toIdentify: (n) => `${n} à identifier`,

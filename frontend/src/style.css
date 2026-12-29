@@ -176,6 +176,11 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .overview small { color: inherit; font-weight: 500; }
 .overview button { pointer-events: auto; border-color: #fff8; background: #26302ccc; }
 .overview .soon { background: var(--sulphur); border-color: var(--sulphur); color: var(--ink); }
+.view-switch { position: absolute; bottom: 4.4rem; left: 1rem; right: 1rem; display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; color: #fff; pointer-events: none; }
+.view-switch .choices { pointer-events: auto; }
+.view-switch button { color: #fff; border-color: #fff6; background: #26302ccc; }
+.view-switch button[aria-pressed="true"] { background: var(--plaster); color: var(--ink); }
+.view-switch p { padding: 0.3rem 0.7rem; background: #26302ccc; border-radius: 6px; font-size: 0.9rem; }
 .racks-bar { position: absolute; left: 0; right: 0; bottom: 0.75rem; padding: 0 1rem; display: flex; gap: 0.5rem; overflow-x: auto; }
 .racks-bar button { flex: none; color: #fff; border-color: #fff6; background: #26302ccc; font-weight: 500; }
 .welcome { position: absolute; inset: auto 1rem 1.5rem; max-width: 26rem; margin: 0 auto; padding: 1.25rem; display: grid; gap: 0.75rem; background: var(--plaster); border-radius: 14px; }

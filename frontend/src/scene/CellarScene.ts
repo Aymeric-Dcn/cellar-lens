@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import type { SparkRenderer, SplatMesh } from "@sparkjsdev/spark";
 import { api } from "../api";
 import { isMissing, rackSize, slotCentre } from "../lib/rack";
 import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
@@ -68,6 +69,12 @@ export class CellarScene {
   private cellar?: Cellar;
   private cellarKey = "";
 
+  /** The scan of the real room, loaded the first time it is shown. */
+  private scan?: { version: string; mesh: SplatMesh; ready: boolean };
+  private spark?: SparkRenderer;
+  private wantScan = false;
+  private disposed = false;
+
   private highlighted: Set<number> | null = null;
   private pulled?: { id: number; group: THREE.Group; stop: () => void };
   private focused: Focus | null = null;
@@ -113,7 +120,10 @@ export class CellarScene {
   }
 
   dispose() {
+    this.disposed = true;
     cancelAnimationFrame(this.frame);
+    this.scan?.mesh.dispose();
+    this.spark?.dispose();
     this.resizeObserver.disconnect();
     this.putBack();
     this.clear();
@@ -159,6 +169,36 @@ export class CellarScene {
       this.controls.target.copy(home.target);
       this.controls.update();
     }
+  }
+
+  /** Switch between the scan of the real room and the model. Rejects if the scan cannot load. */
+  async showScan(on: boolean): Promise<void> {
+    this.wantScan = on;
+    const version = this.cellar?.room?.scan;
+    if (on && version && this.scan?.version !== version) {
+      this.scan?.mesh.removeFromParent();
+      this.scan?.mesh.dispose();
+      this.scan = undefined;
+      // A heavy library: only fetched by those who have a scan.
+      const { SparkRenderer, SplatMesh } = await import("@sparkjsdev/spark");
+      if (this.disposed) return;
+      if (!this.spark) {
+        this.spark = new SparkRenderer({ renderer: this.renderer, onDirty: () => this.invalidate() });
+        this.scene.add(this.spark);
+      }
+      const mesh = new SplatMesh({ url: api.scanUrl(version) });
+      const scan = { version, mesh, ready: false };
+      this.scan = scan;
+      await mesh.initialized;
+      if (this.disposed || this.scan !== scan) return mesh.dispose();
+      scan.ready = true;
+      this.scene.add(mesh);
+    }
+    this.paint();
+  }
+
+  private get scanned() {
+    return this.wantScan && !!this.scan?.ready && this.scan.version === this.cellar?.room?.scan;
   }
 
   /** Light up some bottles and dim the others. Null shows everything normally. */
@@ -432,6 +472,23 @@ export class CellarScene {
       this.content.remove(ring);
       (ring as THREE.Mesh).geometry.dispose();
     }
+    this.content.children.filter((c) => c.userData.fresh).forEach((c) => this.content.remove(c));
+
+    // Over the scan the model stays in place, unseen: it is what makes the picture tappable.
+    const scanned = this.scanned;
+    if (this.scan) {
+      this.scan.mesh.visible = scanned;
+      this.scan.mesh.recolor.setScalar(this.highlighted ? 0.55 : 1);
+    }
+    const targets: THREE.Object3D[] = [this.bodies, this.capsules, this.slotPlates!];
+    for (const child of this.content.children) child.visible = !scanned || targets.includes(child);
+    for (const mesh of [this.bodies, this.capsules]) {
+      const material = mesh.material as THREE.Material;
+      material.colorWrite = material.depthWrite = !scanned;
+    }
+    this.glow.depthTest = !scanned;
+    this.glow.transparent = scanned;
+    const since = this.cellar?.room?.scanned_at ?? "";
     this.placed.forEach(({ bottle, wine, matrix }, i) => {
       const lit = !this.highlighted || this.highlighted.has(bottle.id);
       const level = lit ? 1 : DIMMED;
@@ -441,6 +498,7 @@ export class CellarScene {
       this.bodies!.setMatrixAt(i, hide ? HIDDEN : matrix);
       this.capsules!.setMatrixAt(i, hide ? HIDDEN : matrix);
       if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix, bottle.flipped));
+      if (scanned && !hide && bottle.added_at > since) this.content.add(...this.fresh(bottle, wine, matrix));
     });
     for (const mesh of [this.bodies, this.capsules]) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -449,11 +507,25 @@ export class CellarScene {
     this.invalidate();
   }
 
+  /** A bottle that arrived after the scan was made. */
+  private fresh(bottle: Bottle, wine: Wine | undefined, matrix: THREE.Matrix4) {
+    const parts: [THREE.BufferGeometry, string][] = [
+      [this.glass, glassOf(bottle, wine)], [this.capsule, capsuleOf(bottle, wine)],
+    ];
+    return parts.map(([geometry, color]) => {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.25 }));
+      mesh.applyMatrix4(matrix);
+      mesh.userData.fresh = mesh.userData.ownMaterial = true;
+      return mesh;
+    });
+  }
+
   private halo(bottleMatrix: THREE.Matrix4, flipped: boolean) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.0032, 10, 40), this.glow);
     ring.geometry.rotateX(Math.PI / 2).translate(0, flipped ? 0.002 : BOTTLE_LENGTH - 0.02, 0);
     ring.applyMatrix4(bottleMatrix);
     ring.userData.halo = true;
+    ring.renderOrder = 10;
     return ring;
   }
 

@@ -46,7 +46,7 @@ async function cacheFirst(request) {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.startsWith("/api/photos/") || url.pathname.startsWith("/assets/")) {
+  if (["/api/photos/", "/api/room/"].some((p) => url.pathname.startsWith(p)) || url.pathname.startsWith("/assets/")) {
     event.respondWith(cacheFirst(event.request));
   } else if (["/", "/api/cellar", "/api/session"].includes(url.pathname)) {
     event.respondWith(networkFirst(event.request));

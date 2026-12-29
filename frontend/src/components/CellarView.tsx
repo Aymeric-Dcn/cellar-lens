@@ -1,11 +1,20 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { CellarScene } from "../scene/CellarScene";
 import type { Cellar, Rack, Slot } from "../types";
+import { Choices } from "./ui";
 
 export interface Selection {
   slot: Slot | null;
   bottleId: number | null;
+}
+
+function prefersScan() {
+  try {
+    return localStorage.getItem("view") !== "model";
+  } catch {
+    return true;
+  }
 }
 
 export function CellarView({
@@ -24,6 +33,8 @@ export function CellarView({
   const { t } = useI18n();
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<CellarScene>(null);
+  const [real, setReal] = useState(prefersScan);
+  const [scan, setScan] = useState<"idle" | "loading" | "failed">("idle");
   const select = useRef(onSelect);
   select.current = onSelect;
 
@@ -33,6 +44,19 @@ export function CellarView({
     return () => created.dispose();
   }, []);
   useEffect(() => scene.current?.setCellar(cellar), [cellar]);
+  const version = cellar.room?.scan;
+  useEffect(() => {
+    if (!version) return;
+    let current = true;
+    setScan(real ? "loading" : "idle");
+    scene.current?.showScan(real).then(
+      () => current && setScan("idle"),
+      () => current && setScan("failed"),
+    );
+    return () => {
+      current = false;
+    };
+  }, [real, version]);
   useEffect(() => scene.current?.setHighlight(highlight), [highlight]);
   useEffect(() => scene.current?.setInset(inset), [inset]);
   useEffect(() => {
@@ -67,6 +91,24 @@ export function CellarView({
                 soonCount > 0 && <button className="soon" onClick={onHighlightSoon}>{t.drinkSoonCount(soonCount)}</button>
               )}
             </div>
+            {version && (
+              <div className="view-switch">
+                <Choices
+                  label={t.view}
+                  options={[{ value: true as boolean, label: t.viewReal }, { value: false as boolean, label: t.viewModel }]}
+                  value={real}
+                  onChange={(on) => {
+                    setReal(on);
+                    try {
+                      localStorage.setItem("view", on ? "real" : "model");
+                    } catch {
+                      // Private browsing: the choice lasts until the page closes.
+                    }
+                  }}
+                />
+                {scan !== "idle" && <p role="status">{scan === "loading" ? t.scanLoading : t.scanFailed}</p>}
+              </div>
+            )}
             <div className="racks-bar">
               {cellar.racks.map((rack) => (
                 <button key={rack.id} onClick={() => onEditRack(rack)}>{rack.name}</button>

@@ -88,6 +88,7 @@ export const api = {
   },
   deletePhoto: (id: number) => call<void>("DELETE", `/photos/${id}`),
   surfaceUrl: (name: string, version: string) => `/api/room/${name}?v=${version}`,
+  scanUrl: (version: string) => `/api/room/scan?v=${version}`,
   photoUrl: (id: number) => `/api/photos/${id}`,
 
   recommend: (query: RecommendIn) => call<Recommendation>("POST", "/recommend", query),

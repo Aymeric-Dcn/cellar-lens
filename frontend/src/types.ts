@@ -81,6 +81,8 @@ export interface Room {
   height: number;
   /** Version of the picture on each surface that has one. */
   surfaces: Partial<Record<"floor" | "ceiling" | "terracotta", string>>;
+  scan: string | null;
+  scanned_at: string | null;
 }
 
 export interface Cellar {
