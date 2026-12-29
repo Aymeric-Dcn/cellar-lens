@@ -68,6 +68,7 @@ export function BottleSheet({
             </strong>{" "}
             <small>
               ({new Date(`${wine.value_at}Z`).toLocaleDateString(lang)})
+              {wine.value_sources.length === 0 && ` ${t.roughValue}`}
               {wine.value_sources.map(({ url, title }) => (
                 <a key={url} className="source" href={url} target="_blank" rel="noreferrer">{title}</a>
               ))}
