@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { euros, useI18n } from "../i18n";
 import { type Cellar, type Colour, COLOURS, type Recommendation, type RecommendIn, type Suggestion } from "../types";
 import { Choices, LifeLine, Message, StatusTag, wineSubtitle, wineTitle } from "./ui";
@@ -20,6 +21,7 @@ export function ChooseView({
   onShow: (where: "cellar" | "camera") => void;
 }) {
   const { t, lang } = useI18n();
+  const [showPast, setShowPast] = useState(false);
   const wines = new Map(cellar.wines.map((w) => [w.id, w]));
   const bottles = new Map(cellar.bottles.map((b) => [b.id, b]));
   const racks = new Map(cellar.racks.map((r) => [r.id, r]));
@@ -60,6 +62,10 @@ export function ChooseView({
     );
   };
 
+  const all = result?.suggestions ?? [];
+  const kept = all.filter((s) => s.status !== "past");
+  // With nothing else to offer, there is no point in hiding them.
+  const [fresh, past] = kept.length ? [kept, all.filter((s) => s.status === "past")] : [all, []];
   const labels = result && (lang === "fr" ? result.dish_labels_fr : result.dish_labels_en);
   return (
     <main className="page">
@@ -106,7 +112,14 @@ export function ChooseView({
               <button onClick={() => onShow("cellar")}>{t.showIn3d}</button>
             </div>
           )}
-          {result.suggestions.length ? <ol className="suggestions">{result.suggestions.map((s) => row(s))}</ol> : <p>{t.noMatch}</p>}
+          {result.suggestions.length ? <ol className="suggestions">{fresh.map((s) => row(s))}</ol> : <p>{t.noMatch}</p>}
+          {past.length > 0 && (
+            <>
+              <button onClick={() => setShowPast(!showPast)} aria-expanded={showPast}>{showPast ? t.hidePast : t.pastCount(past.length)}</button>
+              {showPast && <p className="hint">{t.pastHint}</p>}
+              {showPast && <ol className="suggestions">{past.map((s) => row(s))}</ol>}
+            </>
+          )}
           <p className="hint">
             {[result.over_budget && t.overBudget(result.over_budget), result.too_young && t.tooYoung(result.too_young)].filter(Boolean).join(", ")}
           </p>

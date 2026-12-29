@@ -28,11 +28,19 @@ const pick = (cellar: Cellar, wineId: number, bottleIds: number[] | null, reason
 export const bestPicks = (cellar: Cellar, result: Recommendation): Pick[] =>
   result.suggestions.flatMap((s) => pick(cellar, s.wine_id, s.bottle_ids, s.reasons));
 
-export const soonPicks = (cellar: Cellar): Pick[] =>
+/** Every wine at one stage of its life, the most pressing first. */
+export const picksAt = (cellar: Cellar, status: Status): Pick[] =>
   cellar.wines
-    .filter((w) => w.status === "drink_soon")
+    .filter((w) => w.status === status)
     .sort((a, b) => a.drink_to - b.drink_to || a.id - b.id)
     .flatMap((w) => pick(cellar, w.id, null));
+
+/** Wines thought to be past their best wait behind a button, unless there is nothing else. */
+export function splitPast(picks: Pick[]) {
+  const past = picks.filter((p) => p.status === "past");
+  const fresh = picks.filter((p) => p.status !== "past");
+  return fresh.length ? { fresh, past } : { fresh: past, past: [] };
+}
 
 /** A few at a time, and how many the next page has. Past the end, it starts again. */
 export function pageOf(picks: Pick[], page: number) {

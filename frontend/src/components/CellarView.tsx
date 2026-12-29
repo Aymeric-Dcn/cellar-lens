@@ -18,6 +18,9 @@ export interface Guide {
   from: number;
   total: number;
   more: number;
+  /** Offered once there are no more of the others. */
+  past: number;
+  old: boolean;
   onMore: () => void;
   title: string;
   note: string;
@@ -41,7 +44,7 @@ function prefersScan() {
 }
 
 export function CellarView({
-  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onClearHighlight, dish, onDish, guide, onEditRack, onAddRack,
+  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onShowPast, onClearHighlight, dish, onDish, guide, onEditRack, onAddRack,
 }: {
   cellar: Cellar;
   place: string;
@@ -58,6 +61,7 @@ export function CellarView({
   onIdentify: (bottleIds: number[]) => void;
   onEmpty: (bottleIds: number[]) => void;
   onHighlightSoon: () => void;
+  onShowPast: () => void;
   onClearHighlight: () => void;
   dish: string;
   onDish: (dish: string) => void;
@@ -160,6 +164,8 @@ export function CellarView({
   const similar = first ? similarNeighbours(all, first).slice(1).map((b) => b.id) : [];
   const held = all.filter((b) => b.rack_id === facing).length;
   const soonCount = inside.filter((b) => b.wine_id !== null && soon.includes(b.wine_id)).length;
+  const faded = new Set(cellar.wines.filter((w) => w.status === "past").map((w) => w.id));
+  const pastCount = inside.filter((b) => b.wine_id !== null && faded.has(b.wine_id)).length;
   const unknown = inside.filter((b) => b.wine_id === null).length;
   return (
     <div className="cellar">
@@ -278,6 +284,7 @@ export function CellarView({
               )}
               <div className="racks-bar">
                 {!picked && unknown > 0 && <button className="pick" onClick={() => onPick(new Set())}>{t.pick}</button>}
+                {!picked && pastCount > 0 && <button onClick={onShowPast}>{t.pastCount(pastCount)}</button>}
                 {cellar.racks.map((r) => (
                   <button key={r.id} aria-pressed={r.id === facing} onClick={() => onFace(r.id === facing ? null : r.id)}>
                     {r.name}

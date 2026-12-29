@@ -92,13 +92,15 @@ function towards(spot: Spot, size: { width: number; height: number }, area: { x:
 
 /** Arrows to go from one bottle to the next. */
 export function GuideCard({
-  cellar, picks, from, total, more, onMore, at, title, note, place, onStep, onOpen, onPlace, onList,
+  cellar, picks, from, total, more, past, old, onMore, at, title, note, place, onStep, onOpen, onPlace, onList,
 }: {
   cellar: Cellar;
   picks: Pick[];
   from: number;
   total: number;
   more: number;
+  past: number;
+  old: boolean;
   onMore: () => void;
   at: number | null;
   title: string;
@@ -116,8 +118,8 @@ export function GuideCard({
   const rack = cellar.racks.find((r) => r.id === pick?.bottle.rack_id);
   const others = [...new Set(picks.map((p) => p.place))].filter((p) => p !== place);
   /** None of these will do: a few others, down to the last. */
-  const another = (more > 0 || from > 0) && (
-    <button className="more" onClick={onMore}>{more ? t.morePicks(more) : t.firstPicks}</button>
+  const another = (more > 0 || past > 0 || from > 0 || old) && (
+    <button className="more" onClick={onMore}>{more ? t.morePicks(more) : past ? t.pastCount(past) : t.firstPicks}</button>
   );
   return (
     <div className="guide" role="group" aria-label={title}>

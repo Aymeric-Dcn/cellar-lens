@@ -10,7 +10,7 @@ import { MarkerPrint } from "./components/MarkerPrint";
 import { RackSheet } from "./components/RackSheet";
 import { Message, Sheet } from "./components/ui";
 import { errorText, type Lang, useI18n } from "./i18n";
-import { bestPicks, pageOf, soonPicks } from "./lib/guide";
+import { bestPicks, pageOf, picksAt, splitPast } from "./lib/guide";
 import { isUnknown, nextUnknown, similarNeighbours } from "./lib/groups";
 import { useRecommendation } from "./lib/recommendation";
 import type { Cellar, Rack, RecommendIn, Session, Slot } from "./types";
@@ -36,7 +36,9 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [query, setQuery] = useState<RecommendIn>(NOTHING_ASKED);
   /** Which handful of suggestions is on screen. */
   const [page, setPage] = useState(0);
-  const [lit, setLit] = useState<"chosen" | "soon" | null>(null);
+  /** Suggestions thought to be past their best, once asked for. */
+  const [old, setOld] = useState(false);
+  const [lit, setLit] = useState<"chosen" | "soon" | "past" | null>(null);
   /** The bottle the arrows brought us to, or null for the view of the whole cellar. */
   const [stop, setStop] = useState<number | null>(null);
   const [printing, setPrinting] = useState<Rack | null>(null);
@@ -111,11 +113,12 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   
 
   const { result, error } = useRecommendation(tab === "choose" || lit === "chosen" ? query : null, cellar);
-  const every = useMemo(() => {
-    if (!cellar || !lit) return null;
-    if (lit === "soon") return soonPicks(cellar);
-    return result && bestPicks(cellar, result);
+  const { fresh, past } = useMemo(() => {
+    if (!cellar || !lit || (lit === "chosen" && !result)) return { fresh: null, past: [] };
+    if (lit === "chosen") return splitPast(bestPicks(cellar, result!));
+    return { fresh: picksAt(cellar, lit === "soon" ? "drink_soon" : "past"), past: [] };
   }, [cellar, lit, result]);
+  const every = old && past.length ? past : fresh;
   const offer = useMemo(() => every && pageOf(every, page), [every, page]);
   const picks = offer?.shown ?? null;
   const chosen = useMemo(() => (lit === "chosen" && picks ? picks.map((p) => p.bottle.id) : []), [lit, picks]);
@@ -124,7 +127,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     if (whole && group.length > 1) return new Set(group.map((b) => b.id));
     if (!lit || !cellar) return null;
     if (lit === "chosen") return chosen.length ? new Set(chosen) : null;
-    const soon = new Set(cellar.wines.filter((w) => w.status === "drink_soon").map((w) => w.id));
+    const stage = lit === "soon" ? "drink_soon" : "past";
+    const soon = new Set(cellar.wines.filter((w) => w.status === stage).map((w) => w.id));
     return new Set(cellar.bottles.filter((b) => !b.empty && b.wine_id !== null && soon.has(b.wine_id)).map((b) => b.id));
   }, [lit, chosen, cellar, group, whole]);
 
@@ -147,10 +151,11 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
 
   const bottle = cellar.bottles.find((b) => b.id === selection?.bottleId);
   const wine = bottle && cellar.wines.find((w) => w.id === bottle.wine_id);
-  const light = (what: "chosen" | "soon" | null) => {
+  const light = (what: "chosen" | "soon" | "past" | null) => {
     setLit(what);
     setStop(null);
     setPage(0);
+    setOld(false);
     setFacing(null);
   };
   const leaveGuide = () => {
@@ -210,6 +215,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           }}
           onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(new Set()), () => setOffline(true))}
           onHighlightSoon={() => light("soon")}
+          onShowPast={() => light("past")}
           onClearHighlight={leaveGuide}
           dish={query.dish}
           onDish={(dish) => {
@@ -222,12 +228,16 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
               from: offer.from,
               total: every!.length,
               more: offer.more,
+              past: old || offer.more ? 0 : past.length,
+              old,
               onMore: () => {
+                const toPast = !old && !offer.more && past.length > 0;
+                setOld(toPast || (old && offer.more > 0));
                 setPage(offer.more ? page + 1 : 0);
                 setStop(null);
               },
-              title: lit === "soon" ? t.drinkSoonCount(highlight?.size ?? 0) : dishes?.length ? t.forDish(dishes.join(", ")) : t.toDrinkFirst,
-              note: lit === "chosen" ? error || (result?.dish_understood === false ? t.dishUnknown : "") : "",
+              title: lit === "soon" ? t.drinkSoonCount(highlight?.size ?? 0) : lit === "past" ? t.pastCount(highlight?.size ?? 0) : dishes?.length ? t.forDish(dishes.join(", ")) : t.toDrinkFirst,
+              note: lit === "past" || (old && past.length) ? t.pastHint : lit === "chosen" ? error || (result?.dish_understood === false ? t.dishUnknown : "") : "",
               at: stop === null || !picks.length ? null : Math.min(stop, picks.length - 1),
               onStep: (at) => {
                 setStop(at);
@@ -256,6 +266,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onQuery={(next) => {
             setQuery(next);
             setPage(0);
+            setOld(false);
             setStop(null);
           }}
           onReset={query === NOTHING_ASKED ? undefined : () => {
