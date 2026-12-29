@@ -34,14 +34,26 @@ export function CellarView({
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<CellarScene>(null);
   const [real, setReal] = useState(prefersScan);
+  const [no3d, setNo3d] = useState(false);
   const [scan, setScan] = useState<"idle" | "loading" | "failed">("idle");
   const select = useRef(onSelect);
   select.current = onSelect;
 
   useEffect(() => {
-    const created = new CellarScene(host.current!, (slot, bottleId) => select.current({ slot, bottleId }));
+    let created: CellarScene;
+    try {
+      created = new CellarScene(host.current!, (slot, bottleId) => select.current({ slot, bottleId }));
+    } catch (error) {
+      // No WebGL: hardware acceleration is off, or the graphics card is blocked.
+      console.error(error);
+      setNo3d(true);
+      return;
+    }
     scene.current = created;
-    return () => created.dispose();
+    return () => {
+      scene.current = null;
+      created.dispose();
+    };
   }, []);
   useEffect(() => scene.current?.setCellar(cellar), [cellar]);
   const version = cellar.room?.scan;
@@ -71,6 +83,12 @@ export function CellarView({
   return (
     <div className="cellar">
       <div ref={host} className="scene" role="img" aria-label={t.cellar} />
+      {no3d && cellar.racks.length > 0 && !selection && (
+        <div className="notice" role="alert">
+          <h1>{t.no3d}</h1>
+          <p>{t.no3dHint}</p>
+        </div>
+      )}
       {cellar.racks.length === 0 ? (
         <div className="welcome">
           <h1>{t.noRacks}</h1>
@@ -91,7 +109,7 @@ export function CellarView({
                 soonCount > 0 && <button className="soon" onClick={onHighlightSoon}>{t.drinkSoonCount(soonCount)}</button>
               )}
             </div>
-            {version && (
+            {version && !no3d && (
               <div className="view-switch">
                 <Choices
                   label={t.view}
