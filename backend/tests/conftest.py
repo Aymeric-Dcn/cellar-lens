@@ -1,7 +1,7 @@
 import io
 
 import pytest
-from cellarlens.ai.base import AIError, DishStyles, LabelReading
+from cellarlens.ai.base import AIError, DishStyles, LabelReading, Value
 from cellarlens.config import Settings
 from cellarlens.main import create_app
 from fastapi.testclient import TestClient
@@ -12,6 +12,7 @@ class FakeAI:
     """Answers what the test tells it to, and counts the calls."""
 
     name = "fake"
+    can_value = True
 
     def __init__(self):
         self.label = LabelReading(
@@ -29,12 +30,19 @@ class FakeAI:
             confidence="high",
         )
         self.broken = False
+        self.found = Value(80, 120, [{"url": "https://example.com", "title": "Shop"}])
         self.dish_calls = 0
 
     def read_label(self, photos):
         if self.broken:
             raise AIError("down")
         return self.label
+
+    def value(self, wine):
+        self.asked = wine
+        if self.broken:
+            raise AIError("down")
+        return self.found
 
     def describe_dish(self, dish):
         self.dish_calls += 1

@@ -33,6 +33,7 @@ def create_app(settings: Settings | None = None, ai: AIProvider | None = None) -
         return {
             "signed_in": app.state.guard.accepts(request.cookies.get(COOKIE)),
             "ai": app.state.ai is not None,
+            "can_value": app.state.ai is not None and app.state.ai.can_value,
             "keep_above": settings.keep_above,
         }
 

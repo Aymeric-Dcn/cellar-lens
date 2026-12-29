@@ -6,11 +6,12 @@ import json
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from .base import DISH_PROMPT, LABEL_PROMPT, AIError, DishStyles, LabelReading
+from .base import DISH_PROMPT, LABEL_PROMPT, AIError, DishStyles, LabelReading, Value
 
 
 class OllamaProvider:
     name = "ollama"
+    can_value = False
 
     def __init__(self, url: str, model: str, client: httpx.Client | None = None):
         self.model = model
@@ -23,6 +24,9 @@ class OllamaProvider:
 
     def describe_dish(self, dish: str) -> DishStyles:
         return self._ask(DISH_PROMPT.format(dish=dish), DishStyles)
+
+    def value(self, wine: str) -> Value | None:
+        raise AIError("A local model cannot look up prices")
 
     def _ask[T: BaseModel](
         self, prompt: str, answer: type[T], images: list[str] | None = None

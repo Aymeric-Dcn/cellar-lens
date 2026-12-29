@@ -9,11 +9,20 @@ from ..config import Settings
 from ..db import get_session
 from ..models import DishProfile, Wine, now
 from ..photos import to_jpeg
-from ..schemas import LabelOut, RecommendIn, RecommendOut, SuggestionOut, WindowIn, WineIn
+from ..schemas import (
+    LabelOut,
+    RecommendIn,
+    RecommendOut,
+    SuggestionOut,
+    WindowIn,
+    WineIn,
+    WineOut,
+)
 from ..sommelier.pairing import DishMatch, match_dish
 from ..sommelier.recommend import Suggestion, recommend
 from ..sommelier.text import normalise
-from .wines import work_out
+from ..views import wine_out
+from .wines import get_wine, work_out
 
 router = APIRouter(tags=["sommelier"])
 log = logging.getLogger(__name__)
@@ -76,7 +85,9 @@ def recommend_wines(
     dish = _understand(text, request.app.state.ai, session) if text else None
 
     wines = session.scalars(select(Wine).options(selectinload(Wine.bottles))).all()
-    bottles = {w.id: [b.id for b in w.bottles if b.opened_at is None] for w in wines}
+    bottles = {
+        w.id: [b.id for b in w.bottles if b.opened_at is None and not b.empty] for w in wines
+    }
     result = recommend(
         [w for w in wines if bottles[w.id]],
         year=now().year,
@@ -100,6 +111,29 @@ def recommend_wines(
         over_budget=result.over_budget,
         too_young=result.too_young,
     )
+
+
+@router.post("/wines/{wine_id}/value", response_model=WineOut)
+def value_wine(wine_id: int, request: Request, session: Session = Depends(get_session)):
+    """Look up what this wine sells for today. Costs a few web searches."""
+    ai: AIProvider | None = request.app.state.ai
+    if ai is None or not ai.can_value:
+        raise HTTPException(503, "Values need the Anthropic model, which can search the web")
+    wine = get_wine(session, wine_id)
+    words = [wine.producer, wine.name, wine.appellation, str(wine.vintage or "non-vintage")]
+    # The name is often the appellation again.
+    label = ", ".join(dict.fromkeys(w for w in words if w))
+    try:
+        found = ai.value(f"{label} ({wine.colour})")
+    except AIError as error:
+        log.warning("Valuation failed: %s", error)
+        raise HTTPException(502, "The AI model did not answer") from error
+    if found is None or not 0 < found.low <= found.high <= 1_000_000:
+        raise HTTPException(404, "No reliable price found for this wine")
+    wine.value_low, wine.value_high = found.low, found.high
+    wine.value_at, wine.value_sources = now(), found.sources
+    session.commit()
+    return wine_out(wine)
 
 
 def _understand(text: str, ai: AIProvider | None, session: Session) -> DishMatch | None:

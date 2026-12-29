@@ -4,6 +4,7 @@ The model reads labels and describes dishes nobody listed. It never picks a
 bottle: ranking stays in `sommelier.recommend`, where it can be tested.
 """
 
+from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
@@ -47,6 +48,34 @@ class DishStyles(BaseModel):
     fortified: float
 
 
+class PriceReading(BaseModel):
+    found: bool = Field(description="False unless the notes give a price for this very wine")
+    low: float = Field(description="Lowest usual price in euros for one 75 cl bottle")
+    high: float = Field(description="Highest usual price in euros for one 75 cl bottle")
+
+
+@dataclass(frozen=True)
+class Value:
+    """Euros for one bottle, with the pages it comes from."""
+
+    low: float
+    high: float
+    sources: list[dict[str, str]] = field(default_factory=list)
+
+
+PRICE_SEARCH_PROMPT = """Find what one 75 cl bottle of this wine sells for today, in euros: {wine}.
+Look for this producer and this vintage at merchants and in auction results. If only other \
+vintages are listed, say so and give those. Ignore prices for cases, magnums and glasses. \
+Report each price you found with its page. If nothing matches, say so: never guess."""
+
+PRICE_READ_PROMPT = """From these search notes, give the usual price range in euros for one 75 cl \
+bottle of: {wine}.
+Prices of nearby vintages count when the exact one is missing. Leave out outliers. Set found to \
+false if the notes hold no price for this producer's wine.
+
+Notes:
+{notes}"""
+
 LABEL_PROMPT = """Read the wine label in the attached photo(s).
 Copy names exactly as printed, with their accents. Leave a text field empty and \
 the vintage null when the label does not show it: never guess a vintage. \
@@ -64,7 +93,11 @@ Dish: {dish}"""
 
 class AIProvider(Protocol):
     name: str
+    # Prices change: only a model that can search the web is asked about them.
+    can_value: bool
 
     def read_label(self, photos: list[bytes]) -> LabelReading: ...
 
     def describe_dish(self, dish: str) -> DishStyles: ...
+
+    def value(self, wine: str) -> Value | None: ...
