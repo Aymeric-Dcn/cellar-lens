@@ -4,6 +4,7 @@ from cellarlens.sommelier.window import (
     appellations,
     estimate,
     find_appellation,
+    find_for_wine,
     status,
 )
 
@@ -94,3 +95,20 @@ def test_status_through_the_years(year, expected):
 
 def test_last_year_is_urgent_even_when_it_is_also_the_peak():
     assert status(2026, 2024, 2025, 2026, 2026) == "drink_soon"
+
+
+@pytest.mark.parametrize(
+    ("place", "colour", "grapes", "name"),
+    [
+        ("Alsace", "white", ["Gewurztraminer"], "Alsace Gewurztraminer"),
+        ("Alsace", "white", ["Pinot Gris"], "Alsace Pinot Gris"),
+        ("Alsace", "white", ["Riesling"], "Alsace Riesling"),
+        ("Alsace", "white", ["Riesling", "Muscat"], "Alsace"),
+        ("Alsace", "white", ["Sylvaner"], "Alsace"),
+        ("Alsace Grand Cru", "white", ["Riesling"], "Alsace Grand Cru"),
+        ("Alsace Vendanges Tardives", "sweet", ["Pinot Gris"], "Alsace Vendanges Tardives"),
+        ("Arbois", "white", ["Savagnin"], "Arbois"),
+    ],
+)
+def test_the_grape_makes_alsace_more_precise(place, colour, grapes, name):
+    assert find_for_wine(place, colour, grapes).name == name

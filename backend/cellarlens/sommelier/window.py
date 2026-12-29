@@ -6,6 +6,7 @@ them, and users can always override them.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -106,6 +107,16 @@ def find_appellation(text: str, colour: str | None = None) -> Appellation | None
     return best[1] if best else None
 
 
+def find_for_wine(place: str, colour: str, grapes: Sequence[str] = ()) -> Appellation | None:
+    """In Alsace the grape says more than the place: a Gewurztraminer outlives a Sylvaner."""
+    known = find_appellation(place, colour)
+    if known and len(grapes) == 1:
+        precise = find_appellation(f"{known.name} {grapes[0]}", colour)
+        if precise and precise.name.startswith(known.name):
+            return precise
+    return known
+
+
 def estimate(
     *,
     appellation: str,
@@ -114,6 +125,7 @@ def estimate(
     vintage: int | None,
     this_year: int,
     ai_ageing: tuple[int, int] | None = None,
+    grapes: Sequence[str] = (),
 ) -> Window:
     """Appellation first, then the AI's reading, then the wine's style."""
     if vintage is None:
@@ -121,7 +133,7 @@ def estimate(
         years = {"fortified": 20, "sweet": 8}.get(colour, 3)
         return Window(this_year, this_year, this_year + years - 1, this_year + years, "style")
 
-    known = find_appellation(appellation, colour)
+    known = find_for_wine(appellation, colour, grapes)
     if known:
         ageing, source = known.ageing, "appellation"
     elif ai_ageing:

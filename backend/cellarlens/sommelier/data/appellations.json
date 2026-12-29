@@ -114,6 +114,8 @@
   {"name": "Alsace Gewurztraminer", "region": "Alsace", "country": "France", "colour": "white", "style": "white_aromatic", "ageing": [1, 2, 6, 10], "aliases": ["Gewurztraminer"]},
   {"name": "Alsace Pinot Gris", "region": "Alsace", "country": "France", "colour": "white", "style": "white_aromatic", "ageing": [1, 3, 7, 11]},
   {"name": "Alsace", "region": "Alsace", "country": "France", "colour": "white", "style": "white_aromatic", "ageing": [1, 2, 4, 6]},
+  {"name": "Alsace Vendanges Tardives", "region": "Alsace", "country": "France", "colour": "sweet", "style": "sweet", "ageing": [2, 4, 10, 15], "aliases": ["Vendanges Tardives"]},
+  {"name": "Pacherenc du Vic-Bilh", "region": "South West", "country": "France", "colour": "sweet", "style": "sweet", "ageing": [2, 4, 12, 16]},
   {"name": "Alsace Grand Cru", "region": "Alsace", "country": "France", "colour": "white", "style": "white_aromatic", "ageing": [4, 6, 14, 22]},
   {"name": "Alsace Pinot Noir", "region": "Alsace", "country": "France", "colour": "red", "style": "red_light", "ageing": [1, 2, 5, 7], "aliases": ["Alsace"]},
   {"name": "Crémant d'Alsace", "region": "Alsace", "country": "France", "colour": "sparkling", "style": "sparkling", "ageing": [1, 1, 3, 5]},
