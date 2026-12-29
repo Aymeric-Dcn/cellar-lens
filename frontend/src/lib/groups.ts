@@ -3,7 +3,8 @@ import type { Bottle, Cellar } from "../types";
 
 const look = (b: Bottle) => [b.look.capsule, b.look.glass, b.flipped].join();
 
-const isUnknown = (b: Bottle) => b.wine_id === null && !b.opened_at;
+/** Still to identify. Empty bottles can have a label, but nobody has to give them one. */
+export const isUnknown = (b: Bottle) => b.wine_id === null && !b.opened_at && !b.empty;
 
 /**
  * Unidentified bottles that look like this one and touch it, or touch one that

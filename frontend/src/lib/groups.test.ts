@@ -12,7 +12,7 @@ function draw(lines: string[], rack_id = 1, firstId = 0): Bottle[] {
         : [{
             id: firstId + row * 10 + col, wine_id: sign === "x" ? 5 : null, rack_id, row, col,
             added_at: "", opened_at: null, rating: null, tasting_note: "", photo_ids: [],
-            look: { capsule: sign }, flipped: false,
+            look: { capsule: sign }, flipped: false, empty: sign === "e",
           }],
     ),
   );
@@ -34,12 +34,14 @@ describe("similarNeighbours", () => {
     expect(ids(similarNeighbours(others, at(0)))).toEqual([0, 1, 11]);
     const turned = bottles.map((b) => (b.id === 1 ? { ...b, flipped: true } : b));
     expect(ids(similarNeighbours(turned, at(0)))).toEqual([0, 11]);
+    const drunk = bottles.map((b) => (b.id === 1 ? { ...b, empty: true } : b));
+    expect(ids(similarNeighbours(drunk, at(0)))).toEqual([0, 11]);
   });
 });
 
 describe("nextUnknown", () => {
   it("finishes the rack, then moves on to the next one, then says it is over", () => {
-    const bottles = [...draw(["xx", "xR"]), ...draw(["K"], 2, 100)];
+    const bottles = [...draw(["xe", "xR"]), ...draw(["K"], 2, 100)];
     const cellar = { year: 2026, racks: [rack, { ...rack, id: 2 }], wines: [], room: null, bottles } as Cellar;
     expect(nextUnknown(cellar, bottles[0])?.id).toBe(11);
     expect(nextUnknown(cellar, bottles[3])?.id).toBe(100);

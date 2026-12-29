@@ -75,6 +75,10 @@ export const api = {
 
   deleteBottle: (id: number) => call<void>("DELETE", `/bottles/${id}`),
 
+  markEmpty: (bottle_ids: number[], empty: boolean) =>
+    call<Bottle[]>("POST", "/bottles/empty", { bottle_ids, empty }),
+  valueWine: (id: number) => call<Wine>("POST", `/wines/${id}/value`),
+
   readLabel: (photos: Blob[]) => {
     const form = new FormData();
     for (const photo of photos) form.append("files", photo, "label.jpg");

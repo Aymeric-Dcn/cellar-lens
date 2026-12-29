@@ -51,6 +51,13 @@ export interface Wine extends Omit<WineIn, "window" | "ai_ageing">, Years {
   style: string;
   window_source: "appellation" | "style" | "ai" | "manual";
   status: Status;
+  /** What one bottle sells for today, once looked up. */
+  value_low: number | null;
+  value_high: number | null;
+  value_at: string | null;
+  value_sources: { url: string; title: string }[];
+  /** Today's value if known, else the price paid. */
+  worth: number | null;
   photo_ids: number[];
 }
 
@@ -72,6 +79,8 @@ export interface Bottle {
   tasting_note: string;
   look: { capsule?: string | null; glass?: string | null };
   flipped: boolean;
+  /** Kept as a souvenir: shown, never counted. */
+  empty: boolean;
   photo_ids: number[];
 }
 
@@ -130,5 +139,6 @@ export interface Recommendation {
 export interface Session {
   signed_in: boolean;
   ai: boolean;
+  can_value: boolean;
   keep_above: number;
 }
