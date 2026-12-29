@@ -5,6 +5,8 @@ import type { Colour, Wine } from "../types";
 export const BOTTLE_RADIUS = 0.037;
 export const BOTTLE_LENGTH = 0.3;
 export const RACK_DEPTH = 0.26;
+/** Clay blocks are shallower: necks stick out, as in the real thing. */
+export const CLAY_DEPTH = 0.2;
 
 /** Glass seen from the front, and the capsule: how you tell wines apart in a dark cellar. */
 export const GLASS: Record<Colour, string> = {
@@ -24,6 +26,19 @@ export const CAPSULE: Record<Colour, string> = {
   fortified: "#6b3a22",
 };
 
+/** One clay cell, 1 x 1 x 1, front at z = 0. Cut corners leave the diamond gaps between holes. */
+export function clayGeometry() {
+  const cut = 0.17;
+  const shape = new THREE.Shape(
+    ([[-0.5 + cut, -0.5], [0.5 - cut, -0.5], [0.5, -0.5 + cut], [0.5, 0.5 - cut], [0.5 - cut, 0.5],
+      [-0.5 + cut, 0.5], [-0.5, 0.5 - cut], [-0.5, -0.5 + cut]] as [number, number][])
+      .map(([x, y]) => new THREE.Vector2(x, y)),
+  );
+  shape.holes.push(new THREE.Path().absarc(0, 0, 0.445, 0, Math.PI * 2, true));
+  return new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false, curveSegments: 9 })
+    .translate(0, 0, -1);
+}
+
 const profile = (points: [number, number][]) => points.map(([x, y]) => new THREE.Vector2(x, y));
 
 /** Stands on its base at y = 0, neck up. */
@@ -33,7 +48,7 @@ export const glassGeometry = () =>
       [0, 0.008], [0.03, 0.002], [0.036, 0.006], [BOTTLE_RADIUS, 0.014], [BOTTLE_RADIUS, 0.19],
       [0.034, 0.205], [0.024, 0.222], [0.0155, 0.238], [0.0145, 0.25],
     ]),
-    28,
+    22,
   );
 
 export const capsuleGeometry = () =>
@@ -60,22 +75,24 @@ export const labelGeometry = () => {
 const LABEL_PX = { width: 420, height: 512 };
 
 /** A plain label with the wine's name, replaced by the real photo when there is one. */
-export function labelTexture(wine: Wine, photoUrl: string | null, onLoad: () => void) {
+export function labelTexture(wine: Wine | undefined, photoUrl: string | null, onLoad: () => void) {
   const canvas = document.createElement("canvas");
   Object.assign(canvas, LABEL_PX);
   const g = canvas.getContext("2d")!;
   const { width, height } = LABEL_PX;
   g.fillStyle = "#f3f2ea";
   g.fillRect(0, 0, width, height);
-  g.fillStyle = CAPSULE[wine.colour];
+  g.fillStyle = wine ? CAPSULE[wine.colour] : "#55625c";
   g.fillRect(0, 0, width, 26);
   g.fillStyle = "#1e2a26";
   g.textAlign = "center";
   const font = '"Bricolage Grotesque Variable", sans-serif';
-  let y = 120;
-  y = write(g, wine.producer, `500 38px ${font}`, y, 44);
-  y = write(g, wine.name, `700 54px ${font}`, y + 34, 58);
-  if (wine.vintage) write(g, String(wine.vintage), `500 60px ${font}`, Math.max(y + 46, 440), 60);
+  if (wine) {
+    let y = 120;
+    y = write(g, wine.producer, `500 38px ${font}`, y, 44);
+    y = write(g, wine.name, `700 54px ${font}`, y + 34, 58);
+    if (wine.vintage) write(g, String(wine.vintage), `500 60px ${font}`, Math.max(y + 46, 440), 60);
+  } else write(g, "?", `700 260px ${font}`, 350, 60);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

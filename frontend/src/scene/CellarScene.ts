@@ -6,21 +6,25 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { api } from "../api";
-import { rackSize, slotCentre } from "../lib/rack";
+import { isMissing, rackSize, slotCentre } from "../lib/rack";
 import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
 import {
-  BOTTLE_LENGTH, BOTTLE_RADIUS, CAPSULE, capsuleGeometry, GLASS, glassGeometry, labelGeometry,
+  BOTTLE_LENGTH, BOTTLE_RADIUS, CAPSULE, capsuleGeometry, CLAY_DEPTH, clayGeometry, GLASS,
+  glassGeometry, labelGeometry,
   labelTexture, RACK_DEPTH,
 } from "./models";
 
 const BOARD = 0.012;
 const DIMMED = 0.22;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+/** Base towards the room instead of the neck. */
+const FLIPPED = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 const LYING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
 interface Placed {
   bottle: Bottle;
-  wine: Wine;
+  /** Undefined until the bottle is identified. */
+  wine?: Wine;
   matrix: THREE.Matrix4;
 }
 interface Focus {
@@ -32,6 +36,8 @@ interface Pose {
   target: THREE.Vector3;
 }
 
+const glassOf = ({ look }: Bottle, wine?: Wine) => look.glass ?? (wine ? GLASS[wine.colour] : "#1c2b22");
+const capsuleOf = ({ look }: Bottle, wine?: Wine) => look.capsule ?? (wine ? CAPSULE[wine.colour] : "#6d746f");
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
 export class CellarScene {
@@ -44,6 +50,10 @@ export class CellarScene {
   private readonly capsule = capsuleGeometry();
   private readonly label = labelGeometry();
   private readonly box = new THREE.BoxGeometry(1, 1, 1);
+  private readonly cell = clayGeometry();
+  private readonly clay = new THREE.MeshStandardMaterial({ color: "#c8784a", roughness: 0.95 });
+  private readonly concrete = new THREE.MeshStandardMaterial({ color: "#777973", roughness: 1 });
+  private readonly lamp = new THREE.PointLight("#ffe2b0", 9, 0, 1.6);
   private readonly wood = new THREE.MeshStandardMaterial({ color: "#7d6a55", roughness: 0.85 });
   private readonly glow = new THREE.MeshBasicMaterial({ color: "#f2d23a" });
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -80,16 +90,18 @@ export class CellarScene {
     this.scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.35;
     environment.dispose();
-    const lamp = new THREE.PointLight("#ffe2b0", 9, 0, 1.6);
-    lamp.position.set(0, 2.3, 1.8);
-    this.scene.add(lamp, new THREE.HemisphereLight("#dfe8e2", "#3a3f38", 0.9), this.content);
+    this.lamp.position.set(0, 2.3, 1.8);
+    this.scene.add(this.lamp, new THREE.HemisphereLight("#dfe8e2", "#3a3f38", 0.9), this.content);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = false;
     this.controls.maxPolarAngle = Math.PI * 0.54;
     this.controls.minDistance = 0.35;
     this.controls.maxDistance = 9;
-    this.controls.addEventListener("change", () => this.invalidate());
+    this.controls.addEventListener("change", () => {
+      this.stayInside();
+      this.invalidate();
+    });
     // A finger on the scene takes over from any camera flight.
     this.controls.addEventListener("start", () => (this.flight = 0));
 
@@ -106,7 +118,11 @@ export class CellarScene {
     this.putBack();
     this.clear();
     this.controls.dispose();
-    for (const item of [this.glass, this.capsule, this.label, this.box, this.wood, this.glow])
+    this.clay.map?.dispose();
+    for (const item of [
+      this.glass, this.capsule, this.label, this.box, this.wood, this.glow, this.cell, this.clay,
+      this.concrete,
+    ])
       item.dispose();
     this.scene.environment?.dispose();
     this.renderer.dispose();
@@ -122,9 +138,11 @@ export class CellarScene {
   }
 
   setCellar(cellar: Cellar) {
-    const racksChanged = JSON.stringify(this.cellar?.racks) !== JSON.stringify(cellar.racks);
+    const layout = (c?: Cellar) => JSON.stringify([c?.racks, c?.room]);
+    const racksChanged = layout(this.cellar) !== layout(cellar);
     const key = JSON.stringify([
       cellar.racks,
+      cellar.room,
       cellar.bottles.map((b) => [b.id, b.rack_id, b.row, b.col, b.opened_at, b.wine_id]),
       cellar.wines.map((w) => [w.id, w.colour]),
     ]);
@@ -133,6 +151,9 @@ export class CellarScene {
     this.cellarKey = key;
     this.build(cellar);
     if (racksChanged) {
+      // Inside a room we stand close, so we need a wider view, like the phone's own camera.
+      this.camera.fov = cellar.room ? 62 : 42;
+      this.camera.updateProjectionMatrix();
       const home = this.home();
       this.camera.position.copy(home.position);
       this.controls.target.copy(home.target);
@@ -164,9 +185,12 @@ export class CellarScene {
   private inFront({ slot, rack }: Focus) {
     const place = this.slotMatrix(rack, slot.row, slot.col);
     const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rackTurn(rack));
-    const stand = new THREE.Vector3().setFromMatrixPosition(place).addScaledVector(forward, 0.36);
+    const stand = new THREE.Vector3().setFromMatrixPosition(place).addScaledVector(forward, this.reach());
     return { stand, forward };
   }
+
+  /** Rooms can be narrow: keep the bottle close to its wall to leave space for the camera. */
+  private reach = () => (this.cellar?.room ? 0.2 : 0.36);
 
   /** Far enough to fit a whole bottle in the part of the screen left free. */
   private closeUp(focus: Focus): Pose {
@@ -209,10 +233,15 @@ export class CellarScene {
       if (object instanceof THREE.InstancedMesh) object.dispose();
       if (object.userData.own || object.userData.halo) object.geometry.dispose();
       if (object.userData.own || object.userData.ownMaterial)
-        (object.material as THREE.Material).dispose();
+        this.discard(object.material as THREE.MeshStandardMaterial);
     });
     this.content = new THREE.Group();
     this.scene.add(this.content);
+  }
+
+  private discard(material: THREE.MeshStandardMaterial) {
+    material.map?.dispose();
+    material.dispose();
   }
 
   private build(cellar: Cellar) {
@@ -223,10 +252,12 @@ export class CellarScene {
     const slotMatrices: THREE.Matrix4[] = [];
     const boards: THREE.Matrix4[] = [];
     for (const rack of cellar.racks) {
-      boards.push(...this.boards(rack));
+      if (rack.material === "terracotta") this.buildClay(rack);
+      else boards.push(...this.boards(rack));
       const size = new THREE.Matrix4().makeScale(rack.slot_w_mm / 1000, rack.slot_h_mm / 1000, 1);
       for (let row = 0; row < rack.rows; row++)
         for (let col = 0; col < rack.cols; col++) {
+          if (isMissing(rack, row, col)) continue;
           this.slots.push({ rack_id: rack.id, row, col });
           slotMatrices.push(this.slotMatrix(rack, row, col).multiply(size));
         }
@@ -243,11 +274,15 @@ export class CellarScene {
     const racks = new Map(cellar.racks.map((r) => [r.id, r]));
     this.placed = cellar.bottles.flatMap((bottle) => {
       const rack = bottle.rack_id === null ? undefined : racks.get(bottle.rack_id);
-      const wine = wines.get(bottle.wine_id);
-      if (!rack || !wine || bottle.opened_at) return [];
-      const rest = -rack.slot_h_mm / 2000 + BOTTLE_RADIUS + BOARD / 2 + 0.001;
+      const wine = wines.get(bottle.wine_id ?? -1);
+      if (!rack || bottle.opened_at) return [];
+      const clay = rack.material === "terracotta";
+      const rest = clay
+        ? BOTTLE_RADIUS - Math.min(rack.slot_w_mm, rack.slot_h_mm) * 0.000445
+        : -rack.slot_h_mm / 2000 + BOTTLE_RADIUS + BOARD / 2 + 0.001;
+      const front = bottle.flipped ? 0.015 : (clay ? 0.09 : 0.035) - BOTTLE_LENGTH;
       const lying = new THREE.Matrix4().compose(
-        new THREE.Vector3(0, rest, 0.035 - BOTTLE_LENGTH), LYING, new THREE.Vector3(1, 1, 1),
+        new THREE.Vector3(0, rest, front), bottle.flipped ? FLIPPED : LYING, new THREE.Vector3(1, 1, 1),
       );
       const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(lying);
       return [{ bottle, wine, matrix }];
@@ -276,6 +311,41 @@ export class CellarScene {
       mesh.userData.own = true;
       this.content.add(mesh);
     };
+    const room = this.cellar?.room;
+    this.clay.map?.dispose();
+    this.clay.map = null;
+    this.clay.color.set("#c8784a");
+    if (room) {
+      const picture = (name: "floor" | "ceiling" | "terracotta", plain: string) => {
+        const material = new THREE.MeshStandardMaterial({ color: plain, roughness: 1 });
+        const version = room.surfaces[name];
+        if (version) this.dress(material, api.surfaceUrl(name, version));
+        return material;
+      };
+      const plane = new THREE.PlaneGeometry(room.width, room.depth);
+      const middle = room.depth / 2;
+      const ground = new THREE.Mesh(plane.clone().rotateX(-Math.PI / 2), picture("floor", "#5d6159"));
+      ground.position.set(0, 0.001, middle);
+      own(ground);
+      // The vault rests on the walls, behind the racks.
+      const vault = new THREE.Mesh(
+        plane.scale(1.4, 1.2, 1).rotateX(Math.PI / 2), picture("ceiling", "#a9a99f"),
+      );
+      vault.position.set(0, room.height, middle);
+      own(vault);
+      const shell = new THREE.Mesh(
+        new THREE.BoxGeometry(room.width + 0.6, room.height + 0.02, room.depth + 0.4),
+        new THREE.MeshStandardMaterial({ color: "#6b4a34", roughness: 1, side: THREE.BackSide }),
+      );
+      shell.position.set(0, room.height / 2, middle - 0.1);
+      own(shell);
+      if (room.surfaces.terracotta) this.dress(this.clay, api.surfaceUrl("terracotta", room.surfaces.terracotta));
+      this.lamp.position.set(0, room.height * 0.8, room.depth * 0.75);
+      this.lamp.intensity = 2.6;
+      return;
+    }
+    this.lamp.position.set(0, 2.3, 1.8);
+    this.lamp.intensity = 9;
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: "#5d6159", roughness: 1 }),
@@ -288,6 +358,49 @@ export class CellarScene {
     const back = Math.min(0, ...(this.cellar?.racks.map((r) => r.z) ?? []));
     wall.position.set(0, 3, back - RACK_DEPTH - 0.05);
     own(wall);
+  }
+
+  private dress(material: THREE.MeshStandardMaterial, url: string) {
+    new THREE.TextureLoader().load(url, (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = 8;
+      material.map = texture;
+      material.color.set("#ffffff");
+      material.needsUpdate = true;
+      this.invalidate();
+    });
+  }
+
+  private buildClay(rack: Rack) {
+    const cells: THREE.Matrix4[] = [];
+    const size = new THREE.Matrix4().makeScale(rack.slot_w_mm / 1000, rack.slot_h_mm / 1000, CLAY_DEPTH);
+    for (let row = 0; row < rack.rows; row++)
+      for (let col = 0; col < rack.cols; col++)
+        if (!isMissing(rack, row, col)) cells.push(this.slotMatrix(rack, row, col).multiply(size));
+    const mesh = this.instances(this.cell, this.clay, cells);
+    // Fired clay is never even. The same block keeps the same shade.
+    const shade = new THREE.Color();
+    cells.forEach((_, i) => {
+      const noise = Math.abs(Math.sin((i + 1) * 12.9898 + rack.id * 78.233) * 43758.5453) % 1;
+      mesh.setColorAt(i, shade.setScalar(0.86 + noise * 0.14));
+    });
+    const { width, height } = rackSize(rack);
+    const [w, h] = [width / 1000, height / 1000];
+    const slab = (y: number, tall: number, z: number, deep: number) => {
+      const block = new THREE.Mesh(this.box, this.concrete);
+      block.applyMatrix4(
+        this.rackMatrix(rack).multiply(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(0, y, z), new THREE.Quaternion(), new THREE.Vector3(w, tall, deep),
+          ),
+        ),
+      );
+      this.content.add(block);
+    };
+    slab(h / 2 + BOARD, h, -CLAY_DEPTH - 0.01, 0.02);
+    if (rack.y > 0.05) slab(-rack.y / 2 + BOARD / 2, rack.y + BOARD, -CLAY_DEPTH / 2 - 0.01, CLAY_DEPTH);
+    this.content.add(mesh);
   }
 
   private boards(rack: Rack): THREE.Matrix4[] {
@@ -322,12 +435,12 @@ export class CellarScene {
     this.placed.forEach(({ bottle, wine, matrix }, i) => {
       const lit = !this.highlighted || this.highlighted.has(bottle.id);
       const level = lit ? 1 : DIMMED;
-      this.bodies!.setColorAt(i, colour.set(GLASS[wine.colour]).multiplyScalar(level));
-      this.capsules!.setColorAt(i, colour.set(CAPSULE[wine.colour]).multiplyScalar(level));
+      this.bodies!.setColorAt(i, colour.set(glassOf(bottle, wine)).multiplyScalar(level));
+      this.capsules!.setColorAt(i, colour.set(capsuleOf(bottle, wine)).multiplyScalar(level));
       const hide = this.pulled?.id === bottle.id;
       this.bodies!.setMatrixAt(i, hide ? HIDDEN : matrix);
       this.capsules!.setMatrixAt(i, hide ? HIDDEN : matrix);
-      if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix));
+      if (this.highlighted?.has(bottle.id) && !hide) this.content.add(this.halo(matrix, bottle.flipped));
     });
     for (const mesh of [this.bodies, this.capsules]) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -336,9 +449,9 @@ export class CellarScene {
     this.invalidate();
   }
 
-  private halo(bottleMatrix: THREE.Matrix4) {
+  private halo(bottleMatrix: THREE.Matrix4, flipped: boolean) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.0032, 10, 40), this.glow);
-    ring.geometry.rotateX(Math.PI / 2).translate(0, BOTTLE_LENGTH - 0.02, 0);
+    ring.geometry.rotateX(Math.PI / 2).translate(0, flipped ? 0.002 : BOTTLE_LENGTH - 0.02, 0);
     ring.applyMatrix4(bottleMatrix);
     ring.userData.halo = true;
     return ring;
@@ -349,13 +462,13 @@ export class CellarScene {
   private pull(placed: Placed, focus: Focus) {
     const { stand, forward } = this.inFront(focus);
     const { bottle, wine, matrix } = placed;
-    const photo = wine.photo_ids[0];
+    const photo = wine?.photo_ids[0];
     const texture = labelTexture(
       wine, photo === undefined ? null : api.photoUrl(photo), () => this.invalidate(),
     );
     const materials = [
-      new THREE.MeshStandardMaterial({ color: GLASS[wine.colour], roughness: 0.15 }),
-      new THREE.MeshStandardMaterial({ color: CAPSULE[wine.colour], roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: glassOf(bottle, wine), roughness: 0.15 }),
+      new THREE.MeshStandardMaterial({ color: capsuleOf(bottle, wine), roughness: 0.4 }),
       new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 }),
     ];
     const group = new THREE.Group();
@@ -398,6 +511,12 @@ export class CellarScene {
   }
 
   private home(): Pose {
+    const room = this.cellar?.room;
+    if (room)
+      return {
+        position: new THREE.Vector3(0, room.height * 0.62, room.depth + 0.35),
+        target: new THREE.Vector3(0, room.height * 0.5, room.depth * 0.45),
+      };
     const box = new THREE.Box3();
     for (const rack of this.cellar?.racks ?? [])
       for (const [row, col] of [[0, 0], [rack.rows - 1, rack.cols - 1]]) {
@@ -439,6 +558,20 @@ export class CellarScene {
     return () => this.animations.delete(tick);
   }
 
+  /** Turning around slides along the walls of the room instead of passing through them. */
+  private stayInside() {
+    const room = this.cellar?.room;
+    if (!room) return;
+    const { position } = this.camera;
+    const side = room.width / 2 - 0.14;
+    position.set(
+      THREE.MathUtils.clamp(position.x, -side, side),
+      THREE.MathUtils.clamp(position.y, 0.25, room.height - 0.12),
+      THREE.MathUtils.clamp(position.z, 0.15, room.depth + 0.5),
+    );
+    this.camera.lookAt(this.controls.target);
+  }
+
   /** Draw only when something changed: a phone in a cellar has no charger. */
   private invalidate() {
     if (this.frame) return;
@@ -477,8 +610,14 @@ export class CellarScene {
       );
       const ray = new THREE.Raycaster();
       ray.setFromCamera(pointer, this.camera);
-      const hit = ray.intersectObject(this.slotPlates)[0];
+      // Necks stick out in front of the neighbouring slots, so bottles are tested too.
+      const hit = ray.intersectObjects([this.bodies!, this.capsules!, this.slotPlates])[0];
       if (hit?.instanceId === undefined) return;
+      if (hit.object !== this.slotPlates) {
+        const { bottle } = this.placed[hit.instanceId];
+        this.onTap({ rack_id: bottle.rack_id!, row: bottle.row!, col: bottle.col! }, bottle.id);
+        return;
+      }
       const slot = this.slots[hit.instanceId];
       const here = this.placed.find(
         ({ bottle }) =>
