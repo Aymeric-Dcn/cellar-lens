@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Box, layoutCallouts, nearestOn } from "./callouts";
+import { type Box, elbow, layoutCallouts, nearestOn } from "./callouts";
 
 const area = { x: 10, y: 120, width: 380, height: 500 };
 const tag = { width: 160, height: 48 };
@@ -37,5 +37,25 @@ describe("layoutCallouts", () => {
   it("still names every bottle when rings leave no room", () => {
     const full = Array.from({ length: 8 }, (_, i) => ({ ...target(i, 200, 150 + i * 60), radius: 200 }));
     expect(new Set(layoutCallouts(full, area, tag).map((c) => `${c.x},${c.y}`)).size).toBe(8);
+  });
+});
+
+describe("elbow", () => {
+  const box = { x: 200, y: 100, width: 100, height: 40 };
+
+  it("bends once, at 45 degrees, and ends on the tag", () => {
+    for (const anchor of [{ x: 50, y: 200 }, { x: 180, y: 400 }, { x: 400, y: 20 }, { x: 230, y: 300 }]) {
+      const line = elbow(box, anchor, 10);
+      expect(line).toHaveLength(3);
+      const angles = line.slice(1).map((p, i) => Math.abs((Math.atan2(p.y - line[i].y, p.x - line[i].x) * 180) / Math.PI) % 90);
+      expect(angles.map(Math.round).sort((a, b) => a - b)).toEqual([0, 45]);
+      const end = line[2];
+      expect(nearestOn(box, end)).toEqual(end);
+      expect(Math.hypot(line[0].x - anchor.x, line[0].y - anchor.y)).toBeCloseTo(10);
+    }
+  });
+
+  it("goes straight when there is no room to bend", () => {
+    expect(elbow(box, { x: 290, y: 160 }, 5)).toEqual([{ x: 290, y: 155 }, { x: 290, y: 140 }]);
   });
 });

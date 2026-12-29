@@ -1,6 +1,6 @@
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import { type Box, type Callout, layoutCallouts, nearestOn } from "../lib/callouts";
+import { type Box, type Callout, elbow, layoutCallouts } from "../lib/callouts";
 import { apply, findHomography, invert, type Matrix3, multiply, type Point } from "../lib/homography";
 import { rackSize, slotAt, slotCentre } from "../lib/rack";
 import { Tracker } from "../lib/tracker";
@@ -231,12 +231,11 @@ function Overlay({ views, targets, size }: { views: View[]; targets: Target[]; s
     <>
       <path className="shade" fillRule="evenodd" d={`M0 0H${size.width}V${size.height}H0Z${rings.map((r) => r.path).join("")}`} />
       {pairs.map(({ box, ring }) => {
-        const end = nearestOn(box, ring.anchor);
-        const near = ring.outline.reduce((a, b) => (distance(a, end) < distance(b, end) ? a : b));
+        const lead = elbow(box, ring.anchor, ring.radius);
         return (
           <g key={box.id}>
             <path className="ring" d={ring.path} />
-            <line className="lead" x1={end.x} y1={end.y} x2={near.x} y2={near.y} />
+            <polyline className="lead" points={lead.map((p) => `${p.x},${p.y}`).join(" ")} />
           </g>
         );
       })}

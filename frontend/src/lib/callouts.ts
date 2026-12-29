@@ -40,6 +40,8 @@ export function layoutCallouts(
   tag: { width: number; height: number },
   racks: Box[] = [],
   previous: Callout[] = [],
+  /** Length a line should have, so that its bend shows. */
+  ideal = 0,
 ): Callout[] {
   const places = candidates(area, tag);
   const clear = places.filter((box) => {
@@ -58,7 +60,8 @@ export function layoutCallouts(
     const covers = racks.some((r) => distance(nearestOn(r, middle), middle) === 0);
     const old = before.get(t.id);
     const same = old && old.x === box.x && old.y === box.y;
-    return distance(nearestOn(box, t.anchor), t.anchor) + (covers ? COVERS_RACK : 0) - (same ? STAYS_PUT : 0);
+    const length = distance(nearestOn(box, t.anchor), t.anchor);
+    return Math.abs(length - ideal) + (covers ? COVERS_RACK : 0) - (same ? STAYS_PUT : 0);
   };
 
   const chosen: number[] = [];
@@ -96,4 +99,31 @@ function candidates(area: Box, tag: { width: number; height: number }): Box[] {
     y: area.y + Math.floor(i / columns) * stepY,
     ...tag,
   }));
+}
+
+/** From the edge of a ring to its tag: one straight run and one at 45°, like on a technical drawing. */
+export function elbow(box: Box, anchor: Point, radius: number): Point[] {
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const beside = anchor.x < box.x || anchor.x > box.x + box.width;
+  let corner: Point;
+  let end: Point;
+  if (beside) {
+    const way = Math.sign(middle.x - anchor.x);
+    const down = Math.sign(middle.y - anchor.y);
+    end = { x: way > 0 ? box.x : box.x + box.width, y: middle.y };
+    const [dx, dy] = [Math.abs(end.x - anchor.x), Math.abs(end.y - anchor.y)];
+    corner = dx >= dy ? { x: anchor.x + way * dy, y: end.y } : { x: anchor.x, y: end.y - down * dx };
+  } else {
+    const down = Math.sign(middle.y - anchor.y);
+    end = { x: middle.x, y: down > 0 ? box.y : box.y + box.height };
+    const [dx, dy] = [end.x - anchor.x, Math.abs(end.y - anchor.y)];
+    // Too close for a bend: go straight up or down.
+    if (Math.abs(dx) > dy) end = { x: anchor.x, y: end.y };
+    corner = { x: end.x, y: anchor.y + down * Math.abs(end.x - anchor.x) };
+  }
+  const first = distance(corner, anchor) > radius ? corner : end;
+  const length = distance(first, anchor) || 1;
+  const reach = Math.min(1, radius / length);
+  const start = { x: anchor.x + (first.x - anchor.x) * reach, y: anchor.y + (first.y - anchor.y) * reach };
+  return first === end ? [start, end] : [start, corner, end];
 }
