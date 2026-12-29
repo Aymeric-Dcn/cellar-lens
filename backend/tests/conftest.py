@@ -1,0 +1,96 @@
+import io
+
+import pytest
+from cellarlens.ai.base import AIError, DishStyles, LabelReading
+from cellarlens.config import Settings
+from cellarlens.main import create_app
+from fastapi.testclient import TestClient
+from PIL import Image
+
+
+class FakeAI:
+    """Answers what the test tells it to, and counts the calls."""
+
+    name = "fake"
+
+    def __init__(self):
+        self.label = LabelReading(
+            is_wine_label=True,
+            producer="Domaine Tempier",
+            name="Bandol",
+            appellation="Bandol",
+            region="Provence",
+            country="France",
+            vintage=2019,
+            colour="red",
+            grapes=["Mourvèdre"],
+            ageing_min_years=5,
+            ageing_max_years=20,
+            confidence="high",
+        )
+        self.broken = False
+        self.dish_calls = 0
+
+    def read_label(self, photos):
+        if self.broken:
+            raise AIError("down")
+        return self.label
+
+    def describe_dish(self, dish):
+        self.dish_calls += 1
+        if self.broken:
+            raise AIError("down")
+        styles = dict.fromkeys(DishStyles.model_fields, 0.1)
+        return DishStyles(**{**styles, "is_food": True, "red_full": 1.4})
+
+
+@pytest.fixture
+def ai():
+    return FakeAI()
+
+
+@pytest.fixture
+def make_client(tmp_path):
+    def make(ai=None, **settings):
+        values = {"data_dir": tmp_path, "static_dir": tmp_path / "none", "ai_provider": "none"}
+        return TestClient(create_app(Settings(_env_file=None, **{**values, **settings}), ai=ai))
+
+    return make
+
+
+@pytest.fixture
+def client(make_client, ai):
+    return make_client(ai=ai)
+
+
+@pytest.fixture
+def rack(client):
+    return client.post("/api/racks", json={"name": "Left", "rows": 3, "cols": 4}).json()
+
+
+@pytest.fixture
+def add(client):
+    """Add a wine, with bottles in the given slots."""
+
+    def _add(name="Bandol", colour="red", slots=(), rack_id=None, **extra):
+        body = {"name": name, "appellation": name, "colour": colour, "vintage": 2018, **extra}
+        wine = client.post("/api/wines", json=body).json()
+        bottles = []
+        if slots:
+            places = [{"rack_id": rack_id, "row": r, "col": c} for r, c in slots]
+            answer = client.post("/api/bottles", json={"wine_id": wine["id"], "slots": places})
+            assert answer.status_code == 201, answer.text
+            bottles = answer.json()
+        return wine, bottles
+
+    return _add
+
+
+@pytest.fixture
+def jpeg():
+    image = Image.new("RGB", (40, 60), "maroon")
+    exif = image.getexif()
+    exif[0x010E] = "secret location"
+    out = io.BytesIO()
+    image.save(out, "JPEG", exif=exif)
+    return out.getvalue()
