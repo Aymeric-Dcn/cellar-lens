@@ -11,8 +11,8 @@ export interface Stats {
   /** Bottles behind that total, and identified ones left out of it. */
   priced: number;
   unpriced: number;
-  /** Wines still without a value looked up today. */
-  toValue: Wine[];
+  /** Wines without a value, or whose label is not cut out of its photo yet. */
+  toComplete: Wine[];
   finest: Wine[];
   oldest: Wine[];
   colours: { colour: Colour; bottles: number }[];
@@ -42,7 +42,9 @@ export function cellarStats(cellar: Cellar): Stats {
     high: sum(priced, (w) => w.value_high ?? w.worth!),
     priced: sum(priced, () => 1),
     unpriced: sum(wines, () => 1) - sum(priced, () => 1),
-    toValue: wines.filter((w) => w.value_low === null),
+    toComplete: cellar.wines.filter(
+      (w) => (count.has(w.id) && w.value_low === null) || (!w.label && !!w.photo_ids?.length),
+    ),
     finest: [...priced].sort((a, b) => b.worth! - a.worth! || a.id - b.id).slice(0, TOP),
     oldest: wines
       .filter((w) => w.vintage !== null)

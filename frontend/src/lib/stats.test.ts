@@ -35,7 +35,7 @@ describe("cellarStats", () => {
   it("finds the oldest, the urgent ones and those still to value", () => {
     expect(stats.oldest[0].id).toBe(1);
     expect(stats.urgent).toEqual({ bottles: 1, worth: 20 });
-    expect(stats.toValue.map((w) => w.id)).toEqual([2, 3]);
+    expect(stats.toComplete.map((w) => w.id)).toEqual([2, 3]);
     expect(stats.colours).toEqual([{ colour: "red", bottles: 3 }, { colour: "white", bottles: 1 }]);
   });
 });
