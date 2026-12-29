@@ -8,6 +8,9 @@ export const RACK_DEPTH = 0.26;
 /** Clay blocks are shallower: necks stick out, as in the real thing. */
 export const CLAY_DEPTH = 0.2;
 
+/** Wine fridges are deeper: two rows of bottles, head to tail. */
+export const CABINET_DEPTH = 0.42;
+
 /** Glass seen from the front, and the capsule: how you tell wines apart in a dark cellar. */
 export const GLASS: Record<Colour, string> = {
   red: "#2c4a38",

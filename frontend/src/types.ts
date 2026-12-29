@@ -14,7 +14,9 @@ export interface RackIn {
   y: number;
   z: number;
   rotation: number;
-  material: "wood" | "terracotta" | "shelf" | "pile";
+  material: "wood" | "terracotta" | "shelf" | "pile" | "cabinet";
+  /** Which cellar it belongs to. Empty for the main one. */
+  place: string;
   /** [row, col] places without a slot, such as niches. */
   missing: [number, number][];
   /** Empty slots covered by the camera markers, clockwise from the top left. */

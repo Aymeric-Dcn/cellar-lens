@@ -10,7 +10,7 @@ import { api } from "../api";
 import { isMissing, rackSize, slotCentre } from "../lib/rack";
 import type { Bottle, Cellar, Rack, Slot, Wine } from "../types";
 import {
-  BOTTLE_LENGTH, BOTTLE_RADIUS, CAPSULE, capsuleGeometry, CLAY_DEPTH, clayGeometry, demijohnGeometry, GLASS,
+  BOTTLE_LENGTH, BOTTLE_RADIUS, CABINET_DEPTH, CAPSULE, capsuleGeometry, CLAY_DEPTH, clayGeometry, demijohnGeometry, GLASS,
   glassGeometry, labelGeometry,
   labelTexture, RACK_DEPTH,
 } from "./models";
@@ -58,6 +58,8 @@ export class CellarScene {
   private readonly concrete = new THREE.MeshStandardMaterial({ color: "#777973", roughness: 1 });
   private readonly lamp = new THREE.PointLight("#ffe2b0", 9, 0, 1.6);
   private readonly wood = new THREE.MeshStandardMaterial({ color: "#7d6a55", roughness: 0.85 });
+  private readonly beech = new THREE.MeshStandardMaterial({ color: "#d2b48c", roughness: 0.7 });
+  private readonly black = new THREE.MeshStandardMaterial({ color: "#1b1d1f", roughness: 0.45 });
   private readonly glow = new THREE.MeshBasicMaterial({ color: "#f2d23a" });
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -136,7 +138,7 @@ export class CellarScene {
     this.clay.map?.dispose();
     for (const item of [
       this.glass, this.capsule, this.label, this.box, this.wood, this.glow, this.cell, this.clay,
-      this.concrete,
+      this.concrete, this.beech, this.black,
     ])
       item.dispose();
     this.scene.environment?.dispose();
@@ -341,6 +343,7 @@ export class CellarScene {
           slotMatrices.push(this.slotMatrix(rack, row, col).multiply(size));
         }
     }
+    this.buildCabinet(cellar.racks.filter((r) => r.material === "cabinet"));
     const boardMesh = this.instances(this.box, this.wood, boards);
 
     // Invisible plates in front of the slots catch the taps, even on empty ones.
@@ -367,7 +370,9 @@ export class CellarScene {
       const rest = clay
         ? BOTTLE_RADIUS - Math.min(rack.slot_w_mm, rack.slot_h_mm) * 0.000445
         : -rack.slot_h_mm / 2000 + BOTTLE_RADIUS + BOARD / 2 + 0.001;
-      const front = bottle.flipped ? 0.015 : (clay ? 0.09 : 0.035) - BOTTLE_LENGTH;
+      // In a fridge, bottles lie head to tail, and those neck first are at the back.
+      const neck = clay ? 0.09 : rack.material === "cabinet" ? -0.08 : 0.035;
+      const front = bottle.flipped ? 0.015 : neck - BOTTLE_LENGTH;
       const lying = new THREE.Matrix4().compose(
         new THREE.Vector3(0, rest, front), bottle.flipped ? FLIPPED : LYING, new THREE.Vector3(1, 1, 1),
       );
@@ -457,7 +462,8 @@ export class CellarScene {
       new THREE.MeshStandardMaterial({ color: "#8d948a", roughness: 1 }),
     );
     const back = Math.min(0, ...(this.cellar?.racks.map((r) => r.z) ?? []));
-    wall.position.set(0, 3, back - RACK_DEPTH - 0.05);
+    const deep = this.cellar?.racks.some((r) => r.material === "cabinet") ? CABINET_DEPTH : RACK_DEPTH;
+    wall.position.set(0, 3, back - deep - 0.05);
     own(wall);
   }
 
@@ -505,6 +511,45 @@ export class CellarScene {
     // Rows near the floor rest on hollow concrete blocks. Higher ones rest on other clay.
     if (rack.y > 0.05 && rack.y < 0.6) this.buildBlocks(rack, w);
     this.content.add(mesh);
+  }
+
+  /** One fridge around all its shelves. A gap between two shelves is the control panel. */
+  private buildCabinet(racks: Rack[]) {
+    if (!racks.length) return;
+    const shelves = [...racks].sort((a, b) => a.y - b.y);
+    const inner = Math.max(...racks.map((r) => rackSize(r).width)) / 1000 + 0.03;
+    const top = (r: Rack) => r.y + rackSize(r).height / 1000;
+    const low = shelves[0].y;
+    const high = Math.max(...racks.map(top)) + 0.03;
+    const base = this.rackMatrix({ ...shelves[0], y: 0 });
+    const part = (material: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+      const mesh = new THREE.Mesh(this.box, material);
+      mesh.applyMatrix4(
+        base.clone().multiply(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz),
+          ),
+        ),
+      );
+      this.content.add(mesh);
+    };
+    const side = 0.03;
+    const middle = -CABINET_DEPTH / 2 + 0.02;
+    for (const s of [-1, 1]) part(this.black, s * (inner + side) / 2, high / 2, middle, side, high, CABINET_DEPTH);
+    part(this.black, 0, high + side / 2, middle, inner + side * 2, side, CABINET_DEPTH);
+    part(this.black, 0, low / 2, middle, inner, low, CABINET_DEPTH);
+    part(this.black, 0, high / 2, -CABINET_DEPTH + 0.025, inner, high, 0.01);
+    shelves.forEach((shelf, i) => {
+      const under = i ? top(shelves[i - 1]) : shelf.y;
+      const gap = shelf.y - under;
+      if (gap > 0.03) part(this.black, 0, under + gap / 2, middle, inner, gap, CABINET_DEPTH);
+      // The lowest shelf of each compartment is its floor.
+      if (!i || gap > 0.03) return;
+      part(this.beech, 0, shelf.y + 0.004, 0.032, inner - 0.01, 0.03, 0.014);
+      const { cols, slot_w_mm } = shelf;
+      for (let col = 0; col <= cols; col++)
+        part(this.beech, ((col - cols / 2) * slot_w_mm) / 1000, shelf.y + 0.006, middle, 0.012, 0.01, CABINET_DEPTH - 0.04);
+    });
   }
 
   /** Hollow blocks lying on their side, about half a metre each. */
