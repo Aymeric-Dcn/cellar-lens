@@ -7,6 +7,8 @@ from pydantic import BaseModel, ValidationError
 
 from .base import (
     COMPARE_PROMPT,
+    DISCOVER_READ_PROMPT,
+    DISCOVER_SEARCH_PROMPT,
     DISH_PROMPT,
     LABEL_PROMPT,
     PLACE_PROMPT,
@@ -15,6 +17,8 @@ from .base import (
     AIError,
     Comparison,
     DishStyles,
+    Find,
+    Finds,
     LabelPlace,
     LabelReading,
     PriceReading,
@@ -70,9 +74,22 @@ class AnthropicProvider:
         prompt = PRICE_READ_PROMPT.format(wine=wine, notes=notes)
         reading = self._ask([{"type": "text", "text": prompt}], PriceReading)
         low, high = (reading.low, reading.high) if reading.found else (None, None)
-        return Value(low, high, sources, reading.grapes, reading.region, reading.country)
+        return Value(low, high, sources[:4], reading.grapes, reading.region, reading.country)
 
-    def _search(self, question: str) -> tuple[str, list[dict[str, str]]]:
+    def discover(
+        self, wine: str, details: str, owned: list[str]
+    ) -> list[tuple[Find, dict[str, str]]]:
+        question = DISCOVER_SEARCH_PROMPT.format(
+            wine=wine, details=details, owned="\n".join(owned) or "(none)"
+        )
+        notes, sources = self._search(question, marks=True)
+        if not sources:
+            return []
+        prompt = DISCOVER_READ_PROMPT.format(wine=wine, notes=notes)
+        wines = self._ask([{"type": "text", "text": prompt}], Finds).wines
+        return [(w, sources[w.page - 1]) for w in wines if 1 <= w.page <= len(sources)]
+
+    def _search(self, question: str, marks: bool = False) -> tuple[str, list[dict[str, str]]]:
         messages = [{"role": "user", "content": question}]
         texts: list[str] = []
         pages: dict[str, str] = {}
@@ -86,17 +103,20 @@ class AnthropicProvider:
             for block in response.content:
                 if block.type != "text":
                     continue
-                texts.append(block.text)
+                cited = []
                 for citation in block.citations or []:
                     url = getattr(citation, "url", None) or ""
                     if url.startswith("https://"):
                         pages.setdefault(url, getattr(citation, "title", None) or url)
+                        cited.append(list(pages).index(url) + 1)
+                tail = "".join(f" [page {n}]" for n in dict.fromkeys(cited)) if marks else ""
+                texts.append(block.text + tail)
             if response.stop_reason != "pause_turn":
                 break
             # A long search pauses: sending the answer back resumes it.
             messages = [*messages, {"role": "assistant", "content": response.content}]
         sources = [{"url": url, "title": title[:120]} for url, title in pages.items()]
-        return "".join(texts).strip(), sources[:4]
+        return "".join(texts).strip(), sources
 
     def _ask[T: BaseModel](self, content: list[dict], answer: type[T]) -> T:
         try:

@@ -8,11 +8,12 @@ from ..ai.base import AIError, AIProvider
 from ..completion import describe, look_up
 from ..config import Settings
 from ..db import get_session
-from ..models import DishProfile, Wine, now
+from ..models import Discovery, DishProfile, Wine, now
 from ..photos import to_jpeg, usable
 from ..schemas import (
     ComparisonOut,
     CompletionOut,
+    DiscoveryOut,
     DishOut,
     LabelOut,
     OtherWine,
@@ -24,6 +25,7 @@ from ..schemas import (
     WineIn,
     WineOut,
 )
+from ..sommelier.discover import discover
 from ..sommelier.pairing import DishMatch, dishes_for, match_dish
 from ..sommelier.recommend import Suggestion, recommend
 from ..sommelier.text import normalise
@@ -180,6 +182,28 @@ def read_dishes(wine_id: int, session: Session = Depends(get_session)):
     known = find_for_wine(wine.appellation or wine.name, wine.colour, wine.grapes)
     found = dishes_for(wine.style, known.name if known else None)
     return [DishOut(en=dish.en, fr=dish.fr, classic=classic) for dish, classic in found]
+
+
+@router.get("/wines/{wine_id}/discover", response_model=DiscoveryOut | None)
+def read_discovery(wine_id: int, session: Session = Depends(get_session)):
+    """What the last search found, or null."""
+    get_wine(session, wine_id)
+    return session.get(Discovery, wine_id)
+
+
+@router.post("/wines/{wine_id}/discover", response_model=DiscoveryOut)
+def discover_wines(wine_id: int, request: Request, session: Session = Depends(get_session)):
+    """Search the web for wines to buy next. Costs a few web searches."""
+    ai = _searcher(request)
+    wine = get_wine(session, wine_id)
+    try:
+        found = discover(session, wine, ai)
+    except AIError as error:
+        log.warning("Discovery failed: %s", error)
+        raise HTTPException(502, "The AI model did not answer") from error
+    if not found:
+        raise HTTPException(404, "No wine found that is not in the cellar already")
+    return found
 
 
 @router.post("/wines/{wine_id}/value", response_model=WineOut)

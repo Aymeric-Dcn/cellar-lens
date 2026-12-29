@@ -274,6 +274,28 @@ class ComparisonOut(BaseModel):
     reason: str
 
 
+class FindOut(BaseModel):
+    """A wine that is not in the cellar."""
+
+    kind: str
+    producer: str
+    name: str
+    appellation: str
+    region: str
+    country: str
+    colour: Colour
+    low: float | None
+    high: float | None
+    why_fr: str
+    why_en: str
+    source: dict[str, str]
+
+
+class DiscoveryOut(BaseModel):
+    found_at: datetime
+    finds: list[FindOut]
+
+
 class DishOut(BaseModel):
     en: str
     fr: str

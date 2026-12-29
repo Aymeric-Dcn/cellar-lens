@@ -183,3 +183,15 @@ class DishProfile(Base):
 
     dish: Mapped[str] = mapped_column(String(200), primary_key=True)
     weights: Mapped[dict[str, float]] = mapped_column(JSON)
+
+
+class Discovery(Base):
+    """Wines to buy next, found on the web for one wine of the cellar."""
+
+    __tablename__ = "discoveries"
+
+    wine_id: Mapped[int] = mapped_column(
+        ForeignKey("wines.id", ondelete="CASCADE"), primary_key=True
+    )
+    found_at: Mapped[datetime] = mapped_column(default=now)
+    finds: Mapped[list[dict]] = mapped_column(JSON)

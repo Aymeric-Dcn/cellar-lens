@@ -32,6 +32,7 @@ class FakeAI:
         )
         self.broken = False
         self.found = Value(80, 120, [{"url": "https://example.com", "title": "Shop"}])
+        self.finds = []
         self.dish_calls = 0
 
     def read_label(self, photos):
@@ -55,6 +56,12 @@ class FakeAI:
         if self.broken:
             raise AIError("down")
         return self.found
+
+    def discover(self, wine, details, owned):
+        self.asked, self.owned = (wine, details), owned
+        if self.broken:
+            raise AIError("down")
+        return self.finds
 
     def describe_dish(self, dish):
         self.dish_calls += 1

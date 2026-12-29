@@ -14,6 +14,7 @@ from .base import (
     AIError,
     Comparison,
     DishStyles,
+    Find,
     LabelPlace,
     LabelReading,
     Value,
@@ -47,6 +48,11 @@ class OllamaProvider:
 
     def value(self, wine: str) -> Value | None:
         raise AIError("A local model cannot look up prices")
+
+    def discover(
+        self, wine: str, details: str, owned: list[str]
+    ) -> list[tuple[Find, dict[str, str]]]:
+        raise AIError("A local model cannot search for wines")
 
     def _ask[T: BaseModel](
         self, prompt: str, answer: type[T], images: list[str] | None = None

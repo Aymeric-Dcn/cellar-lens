@@ -104,3 +104,27 @@ def test_claude_searches_resumes_and_cites():
     assert calls[0]["tools"][0]["max_uses"] == 3
     assert calls[1]["messages"][-1]["role"] == "assistant"
     assert "90 euros" in calls[2]["messages"][0]["content"][0]["text"]
+
+
+def test_claude_only_suggests_wines_a_page_speaks_of():
+    calls = []
+    page = {"type": "web_search_result_location", "title": "Shop", "encrypted_index": "x"}
+    page |= {"url": "https://shop.fr/pibarnon", "cited_text": "Pibarnon"}
+    wine = {"kind": "close", "producer": "Pibarnon", "name": "Bandol", "appellation": "Bandol"}
+    wine |= {"region": "Provence", "country": "France", "colour": "red", "low": 30, "high": 35}
+    wine |= {"why_fr": "Même cépage.", "why_en": "Same grape."}
+    finds = {"wines": [wine | {"page": 1}, wine | {"page": 0}, wine | {"page": 7}]}
+    answers = [("Pibarnon, 30 euros", [page]), (json.dumps(finds), None)]
+
+    def handler(request):
+        calls.append(json.loads(request.content))
+        text, citations = answers[len(calls) - 1]
+        content = [{"type": "text", "text": text, "citations": citations}]
+        body = {"id": "m", "type": "message", "role": "assistant", "model": "m"}
+        body |= {"content": content, "stop_reason": "end_turn", "stop_sequence": None}
+        return httpx2.Response(200, json=body | {"usage": {"input_tokens": 1, "output_tokens": 1}})
+
+    found = claude(handler).discover("Bandol, 2018", "", ["Domaine Tempier"])
+    assert [source["url"] for _, source in found] == ["https://shop.fr/pibarnon"]
+    assert "Domaine Tempier" in calls[0]["messages"][0]["content"]
+    assert "Pibarnon, 30 euros [page 1]" in calls[1]["messages"][0]["content"][0]["text"]
