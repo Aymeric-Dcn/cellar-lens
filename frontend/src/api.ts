@@ -23,12 +23,17 @@ export class ApiError extends Error {
   }
 }
 
+/** Reading must be quick. Photos on a weak signal, and the AI, need much longer. */
+const READ_MS = 30_000;
+const WRITE_MS = 180_000;
+
 async function request(method: string, path: string, body?: unknown): Promise<Response> {
   const form = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
+      signal: AbortSignal.timeout(method === "GET" ? READ_MS : WRITE_MS),
       headers: body && !form ? { "Content-Type": "application/json" } : undefined,
       body: form ? body : body === undefined ? undefined : JSON.stringify(body),
     });

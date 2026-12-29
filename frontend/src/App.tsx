@@ -18,6 +18,8 @@ type Tab = (typeof TABS)[number];
 type Panel = { kind: "add"; slots: Slot[] } | { kind: "rack"; rack: Rack | null } | null;
 
 const REFRESH_MS = 15_000;
+/** Without a connection, look for it more often. */
+const RETRY_MS = 5_000;
 
 export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const { t } = useI18n();
@@ -44,6 +46,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [filling, setFilling] = useState<number[]>([]);
   const latest = useRef("");
 
+  const busy = useRef(false);
   const refresh = useCallback(async () => {
     try {
       const { cellar: next, stale } = await api.cellar();
@@ -59,17 +62,31 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     }
   }, []);
 
+  // Keep trying: the server may be asleep, or the phone between two networks.
   useEffect(() => {
-    api.session().then(setSession, () => setOffline(true));
-  }, []);
+    if (session) return;
+    const ask = () => api.session().then(setSession, () => setOffline(true));
+    ask();
+    const timer = setInterval(ask, RETRY_MS);
+    window.addEventListener("online", ask);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("online", ask);
+    };
+  }, [session]);
 
   // Someone else may be adding bottles from another phone.
   const signedIn = session?.signed_in;
   useEffect(() => {
     if (!signedIn) return;
-    const check = () => document.visibilityState === "visible" && refresh();
+    const check = () => {
+      // Slow answers must not pile up.
+      if (document.visibilityState !== "visible" || busy.current) return;
+      busy.current = true;
+      refresh().finally(() => (busy.current = false));
+    };
     check();
-    const timer = setInterval(check, REFRESH_MS);
+    const timer = setInterval(check, offline ? RETRY_MS : REFRESH_MS);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("online", check);
     return () => {
@@ -77,7 +94,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("online", check);
     };
-  }, [signedIn, refresh]);
+  }, [signedIn, refresh, offline]);
 
   const group = useMemo(() => {
     const start = cellar?.bottles.find((b) => b.id === selection?.bottleId);
@@ -107,7 +124,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   if (session && !session.signed_in)
     return <SignIn onDone={() => api.session().then(setSession, () => setOffline(true))} />;
   if (!session || !cellar)
-    return <p className="splash" role="status">{offline ? t.errOffline : t.loading}</p>;
+    return <p className="splash" role="status">{offline ? t.noServer : t.loading}</p>;
   if (printing) return <MarkerPrint rack={printing} onClose={() => setPrinting(null)} />;
 
   const bottle = cellar.bottles.find((b) => b.id === selection?.bottleId);
@@ -140,7 +157,11 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
 
   return (
     <div className="app">
-      {offline && <p className="offline" role="status">{t.offline}</p>}
+      {offline && (
+        <p className="offline" role="status">
+          {t.offline} <button className="quiet" onClick={refresh}>{t.retry}</button>
+        </p>
+      )}
       <div className="stage" hidden={tab !== "cellar"}>
         <CellarView
           cellar={cellar}

@@ -6,7 +6,8 @@ const en = {
   cellar: "Cellar", choose: "Choose", camera: "Camera", bottles: "Bottles",
   add: "Add a bottle", close: "Close", cancel: "Cancel", save: "Save", back: "Back",
   loading: "Opening the cellar…",
-  offline: "No connection. Showing the last known cellar.",
+  offline: "The cellar cannot be reached. Showing the last known one, and still trying.", retry: "Try now",
+  noServer: "The cellar cannot be reached. Check that its computer is awake and that the VPN is on. Still trying…",
   // Sign in
   password: "Password", signIn: "Open the cellar", wrongPassword: "Wrong password",
   // Colours and status
@@ -166,7 +167,8 @@ const fr: Dictionary = {
   cellar: "Cave", choose: "Choisir", camera: "Caméra", bottles: "Bouteilles",
   add: "Ajouter une bouteille", close: "Fermer", cancel: "Annuler", save: "Enregistrer", back: "Retour",
   loading: "Ouverture de la cave…",
-  offline: "Pas de connexion. Dernier état connu de la cave.",
+  offline: "Cave injoignable. Voici son dernier état connu, l'app réessaie.", retry: "Réessayer",
+  noServer: "Cave injoignable. Vérifiez que son ordinateur est réveillé et que le VPN est actif. L'app réessaie…",
   password: "Mot de passe", signIn: "Ouvrir la cave", wrongPassword: "Mot de passe incorrect",
   red: "Rouge", white: "Blanc", rose: "Rosé", sparkling: "Bulles", sweet: "Moelleux", fortified: "Muté",
   too_young: "Trop jeune", ready: "Prêt", peak: "À son apogée", drink_soon: "À boire vite",
