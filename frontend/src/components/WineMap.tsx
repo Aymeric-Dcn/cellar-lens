@@ -5,8 +5,9 @@ import { type Country, type LatLon, MAP, project } from "../lib/origin";
 import { Arrow } from "./Guide";
 
 export interface Spot {
-  /** Appellation, or "" for the wines only known by their area. */
+  /** Appellation, as a filter and as shown. */
   place: string;
+  name: string;
   area: string;
   at: LatLon;
   bottles: number;
@@ -150,9 +151,8 @@ function Places({ spots, place, at, width, tall, onPlace, onKey }: {
   onPlace: (place: string) => void;
   onKey: (e: React.KeyboardEvent, act: () => void) => void;
 }) {
-  const { t } = useI18n();
   const dots = spots
-    .map((spot) => ({ spot, ...at(spot.at), r: 5 + Math.min(9, Math.sqrt(spot.bottles) * 1.8), name: `${spot.place || t.elsewhere} (${spot.bottles})` }))
+    .map((spot) => ({ spot, ...at(spot.at), r: 5 + Math.min(9, Math.sqrt(spot.bottles) * 1.8), name: `${spot.name} (${spot.bottles})` }))
     .sort((a, b) => a.x - b.x);
   const sides = [dots.slice(0, Math.floor(dots.length / 2)), dots.slice(Math.floor(dots.length / 2))];
   const step = LABEL.height + LABEL.gap;

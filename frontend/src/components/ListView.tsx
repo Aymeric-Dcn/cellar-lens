@@ -4,6 +4,8 @@ import { isUnknown } from "../lib/groups";
 import { drunkOnce } from "../lib/drunk";
 import { lookAlikes } from "../lib/duplicates";
 import type { Bottle, Cellar, Wine } from "../types";
+import type { Filters } from "../lib/facets";
+import { ExploreView } from "./ExploreView";
 import { MapView } from "./MapView";
 import { StatsView } from "./StatsView";
 import { VerifyView } from "./VerifyView";
@@ -30,7 +32,9 @@ export function ListView({
 }) {
   const { t, lang } = useI18n();
   const [search, setSearch] = useState("");
-  const [grape, setGrape] = useState<string | null>(null);
+  // Shared, so that a choice made on one page is still there on the other.
+  const [filters, setFilters] = useState<Filters>({});
+  const [brief, setBrief] = useState(false);
   // Each page starts at its top, wherever the previous one was left.
   const page = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -67,13 +71,24 @@ export function ListView({
         onChange={onShown}
       />
       {shown === "stats" ? (
-        <StatsView cellar={cellar} canValue={canValue} onOpen={onOpen} onChanged={onChanged} onGrape={(name) => {
-          setGrape(name);
-          onFocus(null);
-          onShown("map");
-        }} />
+        <>
+          <Choices
+            label={t.numbers}
+            options={[{ value: false as boolean, label: t.explore }, { value: true as boolean, label: t.brief }]}
+            value={brief}
+            onChange={setBrief}
+          />
+          {brief ? (
+            <StatsView cellar={cellar} canValue={canValue} onOpen={onOpen} onChanged={onChanged} onGrape={(name) => {
+              setFilters({ grape: name });
+              onShown("map");
+            }} />
+          ) : (
+            <ExploreView cellar={cellar} filters={filters} onFilters={setFilters} onMap={() => onShown("map")} onOpen={onOpen} />
+          )}
+        </>
       ) : shown === "map" ? (
-        <MapView cellar={cellar} focus={focus} onFocus={onFocus} grape={focus ? null : grape} onGrape={setGrape} onOpen={onOpen} />
+        <MapView cellar={cellar} focus={focus} onFocus={onFocus} filters={filters} onFilters={setFilters} onOpen={onOpen} />
       ) : shown === "verify" ? (
         <VerifyView cellar={cellar} pairs={pairs} hasAi={hasAi} onChanged={onChanged} />
       ) : (
