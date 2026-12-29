@@ -258,7 +258,7 @@ function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; 
 
 /** A bottle seen in the rack whose label nobody has read yet. */
 export function UnknownBottleSheet({
-  cellar, bottle, group, whole, onWhole, onClose, onChanged, onIdentify, onHeight,
+  cellar, bottle, group, whole, onWhole, onPick, onClose, onChanged, onIdentify, onHeight,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -266,6 +266,8 @@ export function UnknownBottleSheet({
   group: Bottle[];
   whole: boolean;
   onWhole: (whole: boolean) => void;
+  /** Choose the bottles of the group by hand. */
+  onPick: () => void;
   onClose: () => void;
   onChanged: () => Promise<void>;
   onIdentify: () => void;
@@ -301,6 +303,7 @@ export function UnknownBottleSheet({
           <p className="hint">{bottle.empty ? t.emptyHint2 : group.length > 1 ? t.groupHint : t.unknownHint}</p>
           <button className="primary" onClick={onIdentify}>{bottle.empty ? t.addLabel : t.identifyCount(marked.length)}</button>
           <div className="actions">
+            {!bottle.empty && rack && <button onClick={onPick}>{group.length > 1 ? t.pickEdit : t.pick}</button>}
             <button onClick={() => setMoving(true)}>{t.move}</button>
             <button onClick={() => run(() => api.markEmpty(marked.map((b) => b.id), !bottle.empty))}>
               {bottle.empty ? t.markFull : t.markEmpty(marked.length)}

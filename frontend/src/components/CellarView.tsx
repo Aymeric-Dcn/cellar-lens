@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
+import { isUnknown } from "../lib/groups";
 import { CellarScene } from "../scene/CellarScene";
 import type { Cellar, Rack, Slot } from "../types";
 import { Choices } from "./ui";
@@ -19,7 +20,7 @@ function prefersScan() {
 }
 
 export function CellarView({
-  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
+  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onClearHighlight, onEditRack, onAddRack,
 }: {
   cellar: Cellar;
   place: string;
@@ -30,6 +31,11 @@ export function CellarView({
   facing: number | null;
   onFace: (rackId: number | null) => void;
   onSelect: (selection: Selection) => void;
+  /** Bottles picked by hand, or null outside of the selection mode. */
+  picked: Set<number> | null;
+  onPick: (picked: Set<number> | null) => void;
+  onIdentify: (bottleIds: number[]) => void;
+  onEmpty: (bottleIds: number[]) => void;
   onHighlightSoon: () => void;
   onClearHighlight: () => void;
   onEditRack: (rack: Rack) => void;
@@ -55,12 +61,21 @@ export function CellarView({
   const [no3d, setNo3d] = useState(false);
   const [scan, setScan] = useState<"idle" | "loading" | "failed">("idle");
   const select = useRef(onSelect);
-  select.current = onSelect;
+  const waiting = (id: number | null) => everything.bottles.some((b) => b.id === id && isUnknown(b));
+  select.current = (next) => {
+    if (!picked) return onSelect(next);
+    if (next.bottleId === null || !waiting(next.bottleId)) return;
+    const after = new Set(picked);
+    if (!after.delete(next.bottleId)) after.add(next.bottleId);
+    onPick(after);
+  };
+  const circle = useRef<(ids: number[]) => void>(() => undefined);
+  circle.current = (ids) => picked && onPick(new Set([...picked, ...ids.filter(waiting)]));
 
   useEffect(() => {
     let created: CellarScene;
     try {
-      created = new CellarScene(host.current!, (slot, bottleId) => select.current({ slot, bottleId }));
+      created = new CellarScene(host.current!, (slot, bottleId) => select.current({ slot, bottleId }), (ids) => circle.current(ids));
     } catch (error) {
       // No WebGL: hardware acceleration is off, or the graphics card is blocked.
       console.error(error);
@@ -88,6 +103,7 @@ export function CellarView({
     };
   }, [real, version]);
   useEffect(() => scene.current?.setHighlight(highlight), [highlight]);
+  useEffect(() => scene.current?.setPicked(picked), [picked]);
   useEffect(() => scene.current?.setInset(inset), [inset]);
   useEffect(() => scene.current?.face(facing), [facing, cellar]);
   useEffect(() => {
@@ -133,7 +149,7 @@ export function CellarView({
               )}
             </div>
             <div className="racks-panel">
-              {!rack && (places.length > 1 || (version && !no3d)) && (
+              {!rack && !picked && (places.length > 1 || (version && !no3d)) && (
                 <div className="view-switch">
                   {places.length > 1 && (
                     <Choices
@@ -161,7 +177,20 @@ export function CellarView({
                 {scan !== "idle" && <p role="status">{scan === "loading" ? t.scanLoading : t.scanFailed}</p>}
               </div>
             )}
-              {rack && (
+              {picked && (
+                <div className="rack-card pick-card">
+                  {/* The hint gives its room back to the bottles once it is understood. */}
+                  <p role="status">
+                    {picked.size ? <strong>{t.picked(picked.size)}</strong> : <span>{t.pickHint}</span>}
+                  </p>
+                  <div>
+                    <button className="primary" disabled={!picked.size} onClick={() => onIdentify([...picked])}>{t.identify}</button>
+                    <button disabled={!picked.size} onClick={() => onEmpty([...picked])}>{t.empties}</button>
+                    <button onClick={() => onPick(null)}>{t.cancel}</button>
+                  </div>
+                </div>
+              )}
+              {rack && !picked && (
                 <div className="rack-card">
                   <p>
                     <strong>{rack.name}</strong>
@@ -172,12 +201,13 @@ export function CellarView({
                 </div>
               )}
               <div className="racks-bar">
+                {!picked && unknown > 0 && <button className="pick" onClick={() => onPick(new Set())}>{t.pick}</button>}
                 {cellar.racks.map((r) => (
                   <button key={r.id} aria-pressed={r.id === facing} onClick={() => onFace(r.id === facing ? null : r.id)}>
                     {r.name}
                   </button>
                 ))}
-                <button onClick={onAddRack}>{t.addRack}</button>
+                {!picked && <button onClick={onAddRack}>{t.addRack}</button>}
               </div>
             </div>
           </>

@@ -32,6 +32,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const [printing, setPrinting] = useState<Rack | null>(null);
   const [inset, setInset] = useState(0);
   const [whole, setWhole] = useState(true);
+  /** Bottles picked by hand in the 3D view, or null outside of the selection mode. */
+  const [picked, setPicked] = useState<Set<number> | null>(null);
   /** Set while going through the bottles to identify, one group after the other. */
   const [touring, setTouring] = useState(false);
   /** The rack we stand in front of, or null for the whole cellar. */
@@ -115,6 +117,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     setSelection(null);
     setPanel(null);
     setTouring(false);
+    setPicked(null);
   };
   /** Nobody remembers what they paid: look a new wine up in the background, and carry on. */
   const complete = (id: number) => {
@@ -145,6 +148,16 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           highlight={highlight}
           inset={inset}
           onSelect={setSelection}
+          picked={picked}
+          onPick={(next) => {
+            setPicked(next);
+            setLit(null);
+          }}
+          onIdentify={(ids) => {
+            setTouring(true);
+            setPanel({ kind: "add", slots: ids.flatMap((id) => slotOf(id).slot ?? []) });
+          }}
+          onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(null), () => setOffline(true))}
           onHighlightSoon={() => setLit("soon")}
           onClearHighlight={() => setLit(null)}
           place={place}
@@ -211,6 +224,11 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           group={group}
           whole={whole}
           onWhole={setWhole}
+          onPick={() => {
+            setPicked(new Set(chosenGroup.map((b) => b.id)));
+            setFacing(bottle.rack_id);
+            setSelection(null);
+          }}
           onClose={() => setSelection(null)}
           onChanged={refresh}
           onIdentify={() => {
@@ -235,6 +253,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onAdded={async (next, fresh) => {
             await refresh();
             setPanel(null);
+            setPicked(null);
             setSelection(next);
             if (fresh !== undefined && session.can_value) complete(fresh);
           }}
