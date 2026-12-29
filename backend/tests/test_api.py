@@ -178,3 +178,31 @@ def test_wines_entered_earlier_follow_a_better_ageing_table(client, add):
         assert session.get(Wine, wine["id"]).drink_to == 2028
         assert session.get(Wine, mine["id"]).drink_to == 2023
         assert refresh_windows(session) == 0
+
+
+def test_a_bottle_we_drank_can_stay_as_a_souvenir(client, add, rack):
+    wine, [bottle] = add(slots=[(0, 0)], rack_id=rack["id"])
+
+    def inside():
+        everything = client.get("/api/cellar").json()["bottles"]
+        return [(b["empty"], b["row"], b["wine_id"]) for b in everything if not b["opened_at"]]
+
+    url = f"/api/bottles/{bottle['id']}"
+    body = {"rating": 5, "tasting_note": "Great", "keep": True}
+    for _ in range(2):
+        assert client.post(f"{url}/open", json=body).status_code == 200
+        assert inside() == [(True, 0, wine["id"])]
+    # Undoing gives the full bottle its slot back, without the souvenir.
+    assert client.post(f"{url}/restore").status_code == 200
+    assert inside() == [(False, 0, wine["id"])]
+    assert client.post(f"{url}/open", json={"rating": None, "tasting_note": ""}).is_success
+    assert inside() == []
+
+
+def test_an_empty_bottle_can_be_taken_out_and_brought_back(client, add, rack):
+    _, [bottle] = add(slots=[(0, 0)], rack_id=rack["id"])
+    client.post("/api/bottles/empty", json={"bottle_ids": [bottle["id"]], "empty": True})
+    url = f"/api/bottles/{bottle['id']}"
+    assert client.post(f"{url}/open", json={"rating": None, "tasting_note": ""}).is_success
+    back = client.post(f"{url}/restore").json()
+    assert (back["empty"], back["opened_at"], back["row"]) == (True, None, 0)

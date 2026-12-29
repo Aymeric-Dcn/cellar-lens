@@ -166,6 +166,8 @@ class MoveIn(BaseModel):
 class OpenIn(BaseModel):
     rating: int | None = Field(None, ge=1, le=5)
     tasting_note: str = Field("", max_length=4000)
+    # Keep the empty bottle where it was, as a souvenir.
+    keep: bool = False
 
 
 class BottleOut(FromORM):

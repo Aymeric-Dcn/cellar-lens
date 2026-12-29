@@ -132,8 +132,14 @@ def move_bottle(bottle_id: int, body: MoveIn, session: Session = Depends(get_ses
 def open_bottle(bottle_id: int, body: OpenIn, session: Session = Depends(get_session)):
     """Take a bottle out for good. Calling it again edits the tasting note."""
     bottle = _get(session, bottle_id)
+    first_time = bottle.opened_at is None
     bottle.opened_at = bottle.opened_at or now()
     bottle.rating, bottle.tasting_note = body.rating, body.tasting_note
+    if body.keep and first_time and not bottle.empty:
+        # The opened one is history. Its slot must be free before the souvenir takes it.
+        session.flush()
+        place = {key: getattr(bottle, key) for key in ("rack_id", "row", "col", "flipped", "look")}
+        session.add(Bottle(wine_id=bottle.wine_id, empty=True, **place))
     session.commit()
     return bottle_out(bottle)
 
@@ -142,6 +148,13 @@ def open_bottle(bottle_id: int, body: OpenIn, session: Session = Depends(get_ses
 def restore_bottle(bottle_id: int, session: Session = Depends(get_session)):
     """Undo an opening made by mistake."""
     bottle = _get(session, bottle_id)
+    if bottle.opened_at and not bottle.empty and bottle.rack_id is not None:
+        slot = Slot(rack_id=bottle.rack_id, row=bottle.row, col=bottle.col)
+        souvenir = _in_slot(session, slot)
+        if souvenir and souvenir.empty and souvenir.wine_id == bottle.wine_id:
+            # It was this very bottle, kept empty.
+            session.delete(souvenir)
+            session.flush()
     bottle.opened_at, bottle.rating, bottle.tasting_note = None, None, ""
     _commit(session)
     return bottle_out(bottle)
