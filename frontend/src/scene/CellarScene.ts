@@ -19,6 +19,8 @@ import {
 
 const BOARD = 0.012;
 const DIMMED = 0.22;
+/** How far a fridge shelf comes out: enough to see whole bottles. */
+const DRAWER = 0.32;
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 /** Base towards the room instead of the neck. */
 const FLIPPED = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -32,6 +34,8 @@ interface Placed {
   /** Colours of this bottle, or those most bottles of its wine have. */
   look: Look;
   matrix: THREE.Matrix4;
+  /** Where it is with its shelf pushed in. */
+  home: THREE.Matrix4;
   standing: boolean;
 }
 /** Where a bottle shows on the screen, in pixels. */
@@ -85,6 +89,9 @@ export class CellarScene {
   private placed: Placed[] = [];
   private slots: Slot[] = [];
   private slotPlates?: THREE.InstancedMesh;
+  private plates: THREE.Matrix4[] = [];
+  /** Fridge shelves that are out, and by how much right now. */
+  private drawers = new Map<number, { out: number; stop?: () => void }>();
   private bodies?: THREE.InstancedMesh;
   private capsules?: THREE.InstancedMesh;
   private cellar?: Cellar;
@@ -302,6 +309,7 @@ export class CellarScene {
     }
     this.facing = rack;
     this.paint();
+    this.slide();
     if (!this.focused) this.fly(this.rest());
   }
 
@@ -313,6 +321,14 @@ export class CellarScene {
     const target = new THREE.Vector3(0, h / 2, 0).applyMatrix4(this.rackMatrix(this.facing));
     const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rackTurn(this.facing));
     const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    if (this.facing.material === "cabinet") {
+      // The shelf is out: look down on whole bottles.
+      target.addScaledVector(forward, DRAWER / 2);
+      const away = (w + 0.14) / 2 / half / Math.min(1, this.camera.aspect);
+      const position = target.clone().addScaledVector(forward, away * 0.72);
+      position.y += away * 0.7;
+      return { position, target };
+    }
     // The buttons at the bottom hide part of the view, hence the extra height.
     const distance = Math.max(((h + 0.72) / 2) / half, (w + 0.12) / 2 / half / this.camera.aspect);
     target.y -= 0.2;
@@ -332,6 +348,7 @@ export class CellarScene {
     const rack = slot && this.cellar?.racks.find((r) => r.id === slot.rack_id);
     const before = this.focused;
     this.focused = slot && rack ? { slot, rack } : null;
+    this.slide();
     if (!this.focused) {
       // News from the server is no reason to move someone who is looking around.
       if (before) this.fly(this.rest());
@@ -343,11 +360,60 @@ export class CellarScene {
     if (placed && this.pulled?.id !== bottleId) this.pull(placed, this.focused);
   }
 
+  /** The shelf we look at comes out like a drawer, and the others go back in. */
+  private slide() {
+    const rack = this.focused?.rack ?? this.facing;
+    const wanted = rack?.material === "cabinet" ? rack.id : null;
+    for (const { id, material } of this.cellar?.racks ?? []) {
+      if (material !== "cabinet") continue;
+      const drawer = this.drawers.get(id) ?? { out: 0 };
+      const to = id === wanted ? DRAWER : 0;
+      drawer.stop?.();
+      const from = drawer.out;
+      if (from === to) continue;
+      this.drawers.set(id, drawer);
+      drawer.stop = this.animate(520, (t) => {
+        drawer.out = THREE.MathUtils.lerp(from, to, ease(t));
+        this.moveDrawers();
+      });
+    }
+  }
+
+  private moveDrawers() {
+    const racks = new Map(this.cellar?.racks.map((r) => [r.id, r]));
+    const push = (rackId: number) => {
+      const rack = racks.get(rackId);
+      const out = this.drawers.get(rackId)?.out;
+      if (!rack || out === undefined) return null;
+      const { x, y, z } = new THREE.Vector3(0, 0, out).applyQuaternion(this.rackTurn(rack));
+      return new THREE.Matrix4().makeTranslation(x, y, z);
+    };
+    const moves = new Map([...this.drawers.keys()].map((id) => [id, push(id)]));
+    for (const placed of this.placed) {
+      const move = moves.get(placed.bottle.rack_id!);
+      if (move) placed.matrix.multiplyMatrices(move, placed.home);
+    }
+    this.slots.forEach(({ rack_id }, i) => {
+      const move = moves.get(rack_id);
+      if (move) this.slotPlates!.setMatrixAt(i, move.clone().multiply(this.plates[i]));
+    });
+    if (this.slotPlates) this.slotPlates.instanceMatrix.needsUpdate = true;
+    for (const child of this.content.children) {
+      const { drawer, home } = child.userData;
+      const move = moves.get(drawer);
+      if (move) child.position.copy(home).applyMatrix4(move);
+    }
+    this.paint();
+    // Taps are tested against these, and they are only worked out once.
+    for (const mesh of [this.bodies, this.capsules, this.slotPlates]) mesh?.computeBoundingSphere();
+  }
+
   /** The spot just in front of a slot, where a pulled bottle stands. */
   private inFront({ slot, rack }: Focus) {
     const place = this.slotMatrix(rack, slot.row, slot.col);
     const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rackTurn(rack));
-    const stand = new THREE.Vector3().setFromMatrixPosition(place).addScaledVector(forward, this.reach());
+    const stand = new THREE.Vector3().setFromMatrixPosition(place)
+      .addScaledVector(forward, this.reach() + (rack.material === "cabinet" ? DRAWER : 0));
     return { stand, forward };
   }
 
@@ -432,6 +498,7 @@ export class CellarScene {
     const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.slotPlates = this.instances(plate, unseen, slotMatrices);
     this.slotPlates.userData.own = true;
+    this.plates = slotMatrices;
 
     const wines = new Map(cellar.wines.map((w) => [w.id, w]));
     const looks = wineLooks(cellar.bottles);
@@ -449,7 +516,7 @@ export class CellarScene {
           new THREE.Vector3(0, -rack.slot_h_mm / 2000, -0.07), STANDING, new THREE.Vector3(1, 1, 1),
         );
         const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(upright);
-        return [{ bottle, wine, look, matrix, standing }];
+        return [{ bottle, wine, look, matrix, home: matrix.clone(), standing }];
       }
       const rest = clay
         ? BOTTLE_RADIUS - Math.min(rack.slot_w_mm, rack.slot_h_mm) * 0.000445
@@ -461,7 +528,7 @@ export class CellarScene {
         new THREE.Vector3(0, rest, front), bottle.flipped ? FLIPPED : LYING, new THREE.Vector3(1, 1, 1),
       );
       const matrix = this.slotMatrix(rack, bottle.row!, bottle.col!).multiply(lying);
-      return [{ bottle, wine, look, matrix, standing }];
+      return [{ bottle, wine, look, matrix, home: matrix.clone(), standing }];
     });
     const matrices = this.placed.map((p) => p.matrix);
     const shiny = (roughness: number) =>
@@ -471,7 +538,8 @@ export class CellarScene {
     this.bodies.userData.ownMaterial = this.capsules.userData.ownMaterial = true;
     this.stickLabels();
     this.content.add(boardMesh, this.slotPlates, this.bodies, this.capsules);
-    this.paint();
+    if (this.drawers.size) this.moveDrawers();
+    else this.paint();
   }
 
   /** Standing bottles show their label to the room. The others only once pulled out. */
@@ -625,7 +693,7 @@ export class CellarScene {
     const low = shelves[0].y;
     const high = Math.max(...racks.map(top)) + 0.03;
     const base = this.rackMatrix({ ...shelves[0], y: 0 });
-    const part = (material: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    const part = (material: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number, drawer?: Rack, floor = false) => {
       const mesh = new THREE.Mesh(this.box, material);
       mesh.applyMatrix4(
         base.clone().multiply(
@@ -634,6 +702,7 @@ export class CellarScene {
           ),
         ),
       );
+      if (drawer) mesh.userData = { drawer: drawer.id, floor, home: mesh.position.clone() };
       this.content.add(mesh);
     };
     const side = 0.03;
@@ -646,12 +715,12 @@ export class CellarScene {
       const under = i ? top(shelves[i - 1]) : shelf.y;
       const gap = shelf.y - under;
       if (gap > 0.03) part(this.black, 0, under + gap / 2, middle, inner, gap, CABINET_DEPTH);
-      // The lowest shelf of each compartment is its floor.
-      if (!i || gap > 0.03) return;
-      part(this.beech, 0, shelf.y + 0.004, 0.032, inner - 0.01, 0.03, 0.014);
+      // The lowest shelf of each compartment is its floor: its wood only shows once it is out.
+      const floor = !i || gap > 0.03;
+      part(this.beech, 0, shelf.y + 0.004, 0.032, inner - 0.01, 0.03, 0.014, shelf, floor);
       const { cols, slot_w_mm } = shelf;
       for (let col = 0; col <= cols; col++)
-        part(this.beech, ((col - cols / 2) * slot_w_mm) / 1000, shelf.y + 0.006, middle, 0.012, 0.01, CABINET_DEPTH - 0.04);
+        part(this.beech, ((col - cols / 2) * slot_w_mm) / 1000, shelf.y + 0.006, middle, 0.012, 0.01, CABINET_DEPTH - 0.04, shelf, floor);
     });
   }
 
@@ -731,7 +800,8 @@ export class CellarScene {
       const { rackId, decor, bottleId } = child.userData;
       const out = bottleId !== undefined && this.pulled?.id === bottleId;
       const away = out || hidden.has(rackId) || (decor && !!this.facing);
-      child.visible = targets.includes(child) || (!scanned && !away);
+      const flush = child.userData.floor && !this.drawers.get(child.userData.drawer)?.out;
+      child.visible = targets.includes(child) || (!scanned && !away && !flush);
     }
     for (const mesh of [this.bodies, this.capsules]) {
       const material = mesh.material as THREE.Material;
@@ -830,11 +900,19 @@ export class CellarScene {
     const from = { position: new THREE.Vector3(), turn: new THREE.Quaternion() };
     matrix.decompose(from.position, from.turn, new THREE.Vector3());
     // First straight out of the slot, then upright with its label to the camera.
-    const out = from.position.clone().addScaledVector(forward, BOTTLE_LENGTH + 0.06);
+    const inside = new THREE.Vector3().setFromMatrixPosition(placed.home);
+    // Off a shelf that is out, it is picked up. Out of a hole, it slides.
+    const drawer = focus.rack.material === "cabinet" ? focus.rack.id : null;
+    const out = drawer === null
+      ? from.position.clone().addScaledVector(forward, BOTTLE_LENGTH + 0.06)
+      : inside.clone().addScaledVector(forward, DRAWER).add(new THREE.Vector3(0, 0.16, 0));
     const upright = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), forward);
     const standing = stand.clone().add(new THREE.Vector3(0, -BOTTLE_LENGTH / 2, 0));
     this.scene.add(group);
-    const stop = this.animate(1100, (t) => {
+    const stop = this.animate(drawer === null ? 1100 : 1500, (whole) => {
+      // Wait on the shelf while it comes out.
+      const t = drawer === null ? whole : Math.max(0, (whole - 0.35) / 0.65);
+      if (drawer !== null) from.position.copy(inside).addScaledVector(forward, this.drawers.get(drawer)?.out ?? 0);
       const slide = ease(Math.min(1, t / 0.5));
       const rise = ease(Math.max(0, (t - 0.4) / 0.6));
       group.position.lerpVectors(from.position, out, slide).lerp(standing, rise);
