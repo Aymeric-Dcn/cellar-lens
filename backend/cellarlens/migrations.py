@@ -5,7 +5,7 @@ from sqlalchemy.schema import CreateTable
 
 from .models import Base, Bottle
 
-VERSION = 3
+VERSION = 4
 
 
 def migrate(engine: Engine) -> None:
@@ -23,6 +23,19 @@ def migrate(engine: Engine) -> None:
         if with_rooms and version < 3:
             # Version 3: things standing on the floor.
             db.exec_driver_sql("ALTER TABLE rooms ADD COLUMN decor JSON NOT NULL DEFAULT '[]'")
+        if existing and version < 4:
+            # Version 4: empty bottles and what wines are worth.
+            if version > 0:
+                db.exec_driver_sql(
+                    "ALTER TABLE bottles ADD COLUMN empty BOOLEAN NOT NULL DEFAULT 0"
+                )
+            for column in (
+                "value_low FLOAT",
+                "value_high FLOAT",
+                "value_at DATETIME",
+                "value_sources JSON NOT NULL DEFAULT '[]'",
+            ):
+                db.exec_driver_sql(f"ALTER TABLE wines ADD COLUMN {column}")
         Base.metadata.create_all(db)
         db.exec_driver_sql(f"PRAGMA user_version = {VERSION}")
         db.commit()
@@ -46,7 +59,8 @@ def _real_cellars(db: Connection) -> None:
     db.execute(CreateTable(Bottle.__table__.to_metadata(copy, name="bottles_new")))
     kept = "id, wine_id, rack_id, row, col, added_at, opened_at, rating, tasting_note"
     db.exec_driver_sql(
-        f"INSERT INTO bottles_new ({kept}, look, flipped) SELECT {kept}, '{{}}', 0 FROM bottles"
+        f"INSERT INTO bottles_new ({kept}, look, flipped, empty) "
+        f"SELECT {kept}, '{{}}', 0, 0 FROM bottles"
     )
     db.exec_driver_sql("DROP TABLE bottles")
     db.exec_driver_sql("ALTER TABLE bottles_new RENAME TO bottles")

@@ -65,6 +65,11 @@ class Wine(Base):
     # appellation | style | ai | manual
     window_source: Mapped[str] = mapped_column(String(16))
     notes: Mapped[str] = mapped_column(Text, default="")
+    # What a bottle sells for today, found on the web. `price` is what was paid.
+    value_low: Mapped[float | None]
+    value_high: Mapped[float | None]
+    value_at: Mapped[datetime | None]
+    value_sources: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(default=now)
 
     bottles: Mapped[list["Bottle"]] = relationship(
@@ -73,6 +78,13 @@ class Wine(Base):
     photos: Mapped[list["Photo"]] = relationship(
         back_populates="wine", cascade="all, delete-orphan"
     )
+
+    @property
+    def worth(self) -> float | None:
+        """Today's value if known, else the price paid: an old bargain can be precious now."""
+        if self.value_low is not None and self.value_high is not None:
+            return (self.value_low + self.value_high) / 2
+        return self.price
 
 
 class Bottle(Base):
@@ -107,6 +119,8 @@ class Bottle(Base):
     look: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
     # Stored with its base towards the room.
     flipped: Mapped[bool] = mapped_column(default=False)
+    # Kept as a souvenir: shown in the cellar, never counted or suggested.
+    empty: Mapped[bool] = mapped_column(default=False)
 
     wine: Mapped[Wine | None] = relationship(back_populates="bottles")
     photos: Mapped[list["Photo"]] = relationship(

@@ -48,7 +48,7 @@ def export_csv(session: Session = Depends(get_session)):
     writer = csv.writer(out)
     writer.writerow(
         "producer,name,appellation,vintage,colour,price,drink_from,drink_to,"
-        "rack,row,column,added,opened,rating,tasting_note".split(",")
+        "rack,row,column,added,opened,rating,tasting_note,empty,value".split(",")
     )
     racks = {r.id: r.name for r in session.scalars(select(Rack))}
     rows = session.scalars(select(Bottle).options(selectinload(Bottle.wine)).order_by(Bottle.id))
@@ -58,6 +58,7 @@ def export_csv(session: Session = Depends(get_session)):
         cells += [w.drink_from, w.drink_to, racks.get(b.rack_id)]
         cells += [None if b.row is None else b.row + 1, None if b.col is None else b.col + 1]
         cells += [b.added_at.date(), b.opened_at and b.opened_at.date(), b.rating, b.tasting_note]
+        cells += ["yes" if b.empty else "", w.worth]
         writer.writerow([_safe(c) for c in cells])
     return Response(
         # The BOM makes Excel read accents correctly.

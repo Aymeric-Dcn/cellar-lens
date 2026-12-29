@@ -14,7 +14,7 @@ def wine(
         appellation=app,
         colour=colour,
         style=style,
-        price=price,
+        worth=price,
         drink_from=window[0],
         peak_from=window[1],
         peak_to=window[2],

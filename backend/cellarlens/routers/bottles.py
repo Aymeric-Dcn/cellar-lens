@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..models import Bottle, Rack, now
-from ..schemas import BottleOut, BottlesIn, MoveIn, OpenIn, Slot, UnidentifiedIn
+from ..schemas import BottleOut, BottlesIn, EmptyIn, MoveIn, OpenIn, Slot, UnidentifiedIn
 from ..views import bottle_out
 from .wines import get_wine
 
@@ -80,9 +80,22 @@ def add_unidentified(body: UnidentifiedIn, session: Session = Depends(get_sessio
     for slot in body.slots:
         _check_exists(session, slot)
     look = body.look.model_dump(exclude_none=True)
-    bottles = [Bottle(look=look, flipped=body.flipped, **s.model_dump()) for s in body.slots]
+    bottles = [
+        Bottle(look=look, flipped=body.flipped, empty=body.empty, **s.model_dump())
+        for s in body.slots
+    ]
     session.add_all(bottles)
     _commit(session)
+    return [bottle_out(b) for b in bottles]
+
+
+@router.post("/empty", response_model=list[BottleOut])
+def mark_empty(body: EmptyIn, session: Session = Depends(get_session)):
+    """Empty bottles kept for their looks, or full ones marked by mistake."""
+    bottles = [_get(session, bottle_id) for bottle_id in body.bottle_ids]
+    for bottle in bottles:
+        bottle.empty = body.empty
+    session.commit()
     return [bottle_out(b) for b in bottles]
 
 

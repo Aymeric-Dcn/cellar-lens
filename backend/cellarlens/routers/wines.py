@@ -37,6 +37,11 @@ def work_out(body: WineIn) -> tuple[Style, Window]:
 
 def _apply(wine: Wine, body: WineIn) -> None:
     style, window = work_out(body)
+    named = ("producer", "name", "appellation", "vintage")
+    if any(getattr(wine, key) != getattr(body, key) for key in named):
+        # The value found belonged to another wine.
+        wine.value_low = wine.value_high = wine.value_at = None
+        wine.value_sources = []
     for key, value in body.model_dump(exclude={"style", "window", "ai_ageing"}).items():
         setattr(wine, key, value)
     wine.style = style

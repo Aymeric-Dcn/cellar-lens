@@ -24,7 +24,7 @@ class WineLike(Protocol):
     appellation: str
     colour: str
     style: str
-    price: float | None
+    worth: float | None
     drink_from: int
     peak_from: int
     peak_to: int
@@ -97,7 +97,7 @@ def recommend(
             pairing, classic = pairing_score(dish, wine.style, known.name if known else None)
             if pairing < MIN_PAIRING:
                 continue
-        if max_price is not None and wine.price is not None and wine.price > max_price:
+        if max_price is not None and wine.worth is not None and wine.worth > max_price:
             result.over_budget += 1
             continue
         state = status(year, wine.drink_from, wine.peak_from, wine.peak_to, wine.drink_to)
@@ -111,15 +111,15 @@ def recommend(
         elif pairing is not None:
             reasons.append("great_pairing" if pairing >= 0.85 else "good_pairing")
         reasons.append(state)
-        if wine.price is None:
+        if wine.worth is None:
             reasons.append("no_price")
 
         score = (
             w_pair * (pairing or 0)
             + w_urgency * urgency(year, wine)
-            + w_price * price_fit(wine.price, occasion, keep_above)
+            + w_price * price_fit(wine.worth, occasion, keep_above)
         )
-        precious = wine.price is not None and wine.price > keep_above
+        precious = wine.worth is not None and wine.worth > keep_above
         suggestion = Suggestion(wine.id, round(score, 3), pairing, state, reasons)
         if occasion == "everyday" and precious:
             result.held_back.append(suggestion)

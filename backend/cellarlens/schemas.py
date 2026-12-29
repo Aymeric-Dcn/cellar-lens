@@ -94,6 +94,11 @@ class WineOut(FromORM):
     window_source: str
     notes: str
     status: Status
+    value_low: float | None
+    value_high: float | None
+    value_at: datetime | None
+    value_sources: list[dict[str, str]]
+    worth: float | None
     photo_ids: list[int]
 
 
@@ -125,6 +130,12 @@ class UnidentifiedIn(BaseModel):
     slots: list[Slot] = Field(min_length=1, max_length=1600)
     look: Look = Look()
     flipped: bool = False
+    empty: bool = False
+
+
+class EmptyIn(BaseModel):
+    bottle_ids: list[int] = Field(min_length=1, max_length=1600)
+    empty: bool
 
 
 class MoveIn(BaseModel):
@@ -148,6 +159,7 @@ class BottleOut(FromORM):
     tasting_note: str
     look: Look
     flipped: bool
+    empty: bool
     photo_ids: list[int]
 
 
