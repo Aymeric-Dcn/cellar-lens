@@ -29,6 +29,24 @@ def test_import_from_a_drawing(client, real):
     assert client.get("/api/room/ceiling").status_code == 404
 
 
+def test_adding_racks_leaves_the_rest_alone(client, real, add, tmp_path):
+    rack = real["racks"][0]
+    wine, _ = add()
+    slot = {"rack_id": rack["id"], "row": 0, "col": 0}
+    client.post("/api/bottles", json={"wine_id": wine["id"], "slots": [slot]})
+    niche = {"name": "Niche", "material": "shelf", "slot_h_mm": 500, "map": ["K."]}
+    room = {"width": 1.3, "depth": 2.4, "height": 2}
+    room["decor"] = [{"kind": "demijohn", "x": 0.4, "z": 0.6, "height": 0.5}]
+    more = {"room": room, "legend": PLAN["legend"], "racks": [*PLAN["racks"], niche]}
+    assert load(client, more, tmp_path) == 1
+    after = client.get("/api/cellar").json()
+    assert [r["name"] for r in after["racks"]] == ["Left", "Niche"]
+    assert after["bottles"][0]["wine_id"] == wine["id"]
+    assert len(after["bottles"]) == 4
+    assert after["room"]["surfaces"].keys() == {"floor"}
+    assert after["room"]["decor"][0]["kind"] == "demijohn"
+
+
 def test_scan_is_checked_and_replaced(client, real, tmp_path):
     good = gzip.compress(b"NGSP" + bytes(12))
     for bad in (b"NGSP", gzip.compress(b"nope"), good[:6]):
@@ -115,6 +133,7 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
     db.executescript("""
         ALTER TABLE rooms DROP COLUMN scan_file;
         ALTER TABLE rooms DROP COLUMN scanned_at;
+        ALTER TABLE rooms DROP COLUMN decor;
         PRAGMA user_version = 1;
     """)
     db.close()

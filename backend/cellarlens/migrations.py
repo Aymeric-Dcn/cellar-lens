@@ -5,7 +5,7 @@ from sqlalchemy.schema import CreateTable
 
 from .models import Base, Bottle
 
-VERSION = 2
+VERSION = 3
 
 
 def migrate(engine: Engine) -> None:
@@ -15,10 +15,14 @@ def migrate(engine: Engine) -> None:
         db.rollback()
         if existing and version < 1:
             _real_cellars(db)
-        if version == 1:
+        with_rooms = "rooms" in existing
+        if with_rooms and version == 1:
             # Version 2: 3D scans of the room.
             db.exec_driver_sql("ALTER TABLE rooms ADD COLUMN scan_file VARCHAR(64)")
             db.exec_driver_sql("ALTER TABLE rooms ADD COLUMN scanned_at DATETIME")
+        if with_rooms and version < 3:
+            # Version 3: things standing on the floor.
+            db.exec_driver_sql("ALTER TABLE rooms ADD COLUMN decor JSON NOT NULL DEFAULT '[]'")
         Base.metadata.create_all(db)
         db.exec_driver_sql(f"PRAGMA user_version = {VERSION}")
         db.commit()

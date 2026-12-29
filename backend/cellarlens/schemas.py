@@ -19,13 +19,14 @@ class RackIn(BaseModel):
     cols: int = Field(ge=1, le=40)
     staggered: bool = False
     slot_w_mm: float = Field(100, ge=60, le=400)
-    slot_h_mm: float = Field(100, ge=60, le=400)
+    # Standing bottles need a tall slot.
+    slot_h_mm: float = Field(100, ge=60, le=800)
     marker_mm: float = Field(50, ge=20, le=200)
     x: float = Field(0, ge=-50, le=50)
     y: float = Field(0, ge=0, le=10)
     z: float = Field(0, ge=-50, le=50)
     rotation: float = Field(0, ge=-360, le=360)
-    material: Literal["wood", "terracotta"] = "wood"
+    material: Literal["wood", "terracotta", "shelf", "pile"] = "wood"
     missing: list[tuple[int, int]] = Field(default_factory=list, max_length=1600)
     # Top left, top right, bottom right, bottom left.
     marker_slots: list[tuple[int, int]] | None = Field(None, min_length=4, max_length=4)
@@ -150,12 +151,20 @@ class BottleOut(FromORM):
     photo_ids: list[int]
 
 
+class Decor(BaseModel):
+    kind: Literal["demijohn", "wicker"]
+    x: float = Field(ge=-50, le=50)
+    z: float = Field(ge=-50, le=50)
+    height: float = Field(gt=0, le=3)
+
+
 class RoomIn(BaseModel):
     """In metres, from the middle of the back wall."""
 
     width: float = Field(gt=0, le=50)
     depth: float = Field(gt=0, le=50)
     height: float = Field(gt=0, le=10)
+    decor: list[Decor] = Field(default_factory=list, max_length=50)
 
 
 class RoomOut(RoomIn):

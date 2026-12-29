@@ -31,6 +31,7 @@ def room_out(room: Room | None) -> RoomOut | None:
         depth=room.depth,
         height=room.height,
         surfaces={name: file.removesuffix(".jpg") for name, file in room.surfaces.items()},
+        decor=room.decor,
         scan=room.scan_file and room.scan_file.removesuffix(".spz"),
         scanned_at=room.scanned_at,
     )

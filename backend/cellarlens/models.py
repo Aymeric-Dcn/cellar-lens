@@ -31,7 +31,7 @@ class Rack(Base):
     slot_w_mm: Mapped[float] = mapped_column(default=100)
     slot_h_mm: Mapped[float] = mapped_column(default=100)
     marker_mm: Mapped[float] = mapped_column(default=50)
-    # wood | terracotta
+    # wood | terracotta | shelf (standing bottles) | pile (lying loose)
     material: Mapped[str] = mapped_column(String(16), default="wood")
     # [row, col] places without a slot: niches, a missing block...
     missing: Mapped[list[list[int]]] = mapped_column(JSON, default=list)
@@ -146,6 +146,8 @@ class Room(Base):
     # A Gaussian splat of the real room, already in the coordinates above.
     scan_file: Mapped[str | None] = mapped_column(String(64))
     scanned_at: Mapped[datetime | None]
+    # [{"kind": "demijohn", "x": 0.4, "z": 0.6, "height": 0.5}]
+    decor: Mapped[list[dict]] = mapped_column(JSON, default=list)
 
 
 class DishProfile(Base):

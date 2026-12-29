@@ -7,6 +7,9 @@ Each rack is drawn as text, one character per place, seen from the front:
 
 A space is a niche, a dot an empty slot, and a letter a bottle whose look is
 given in "legend". The labels are read later, in the app.
+
+With --add, racks whose name is new are added to a cellar already in use, and
+everything else in it is left alone.
 """
 
 import json
@@ -29,13 +32,17 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
         return answer.json()
 
     if room := plan.get("room"):
-        send("PUT", "/room", json={k: room[k] for k in ("width", "depth", "height")})
+        size = {k: room[k] for k in ("width", "depth", "height")}
+        send("PUT", "/room", json={**size, "decor": room.get("decor", [])})
         for surface, name in room.get("surfaces", {}).items():
             picture = (folder / name).read_bytes()
             send("PUT", f"/room/{surface}", files={"file": (name, picture, "image/jpeg")})
 
     added = 0
+    known = {rack["name"] for rack in send("GET", "/cellar")["racks"]}
     for drawn in plan["racks"]:
+        if drawn["name"] in known:
+            continue
         rows = drawn["map"]
         cols = max(map(len, rows))
         rows = [line.ljust(cols) for line in rows]
@@ -67,14 +74,17 @@ def load(client: TestClient, plan: dict, folder: Path) -> int:
 def main() -> None:
     from .main import create_app
 
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    adding = "--add" in args
+    files = [a for a in args if a != "--add"]
+    if len(files) != 1:
         sys.exit(__doc__)
-    file = Path(sys.argv[1])
+    file = Path(files[0])
     settings = get_settings().model_copy(update={"cellar_password": ""})
     client = TestClient(create_app(settings))
     cellar = client.get("/api/cellar").json()
-    if cellar["racks"] or cellar["bottles"]:
-        sys.exit("This cellar is not empty, nothing was changed.")
+    if not adding and (cellar["racks"] or cellar["bottles"]):
+        sys.exit("This cellar is not empty, nothing was changed. Use --add to add new racks.")
     added = load(client, json.loads(file.read_text("utf-8")), file.parent)
     print(f"Added {added} bottles to identify.")
 
