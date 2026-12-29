@@ -22,6 +22,29 @@ def test_finds_the_most_specific_appellation(text, colour, name):
     assert find_appellation(text, colour).name == name
 
 
+@pytest.mark.parametrize(
+    ("appellation", "colour", "vintage", "expected"),
+    [
+        ("Sauternes", "sweet", 2015, "peak"),
+        ("Champagne Premier Cru", "sparkling", 2019, "peak"),
+        ("Appellation Bergerac Contrôlée", "red", 2002, "past"),
+        ("Appellation Côtes de Bourg Contrôlée", "red", 1999, "past"),
+    ],
+)
+def test_real_labels(appellation, colour, vintage, expected):
+    known = find_appellation(appellation, colour)
+    w = estimate(
+        appellation=appellation,
+        colour=colour,
+        style=known.style,
+        vintage=vintage,
+        this_year=2026,
+    )
+    print(known.name, w)
+    assert w.source == "appellation"
+    assert status(2026, w.drink_from, w.peak_from, w.peak_to, w.drink_to) == expected
+
+
 def test_colour_separates_appellations_that_share_a_name():
     assert find_appellation("Sancerre", "red").style == "red_light"
     assert find_appellation("Sancerre", "white").style == "white_crisp"
