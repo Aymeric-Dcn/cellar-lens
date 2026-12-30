@@ -161,6 +161,16 @@ nav .add { width: 48px; height: 48px; min-height: 0; border-radius: 50%; backgro
 .tasting dt { font-weight: 700; color: var(--lees); }
 .tasting dd { margin: 0; }
 .tasting h4 { margin: 0.2rem 0 -0.35rem; font-size: 1rem; }
+.shop-row { display: flex; align-items: center; gap: 0.6rem; }
+.shop-row > button:not(.shop-wine) { flex: none; min-height: 40px; padding: 0 0.75rem; font-size: 0.92rem; }
+.shop-wine { flex: 1; min-width: 0; padding: 0.7rem 0; border: 0; border-radius: 0; font-weight: 400; text-align: left; display: grid; grid-template-columns: 18px 1fr; gap: 0 0.7rem; align-items: start; }
+.shop-wine:disabled { opacity: 1; }
+.shop-wine .dot { width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; background: var(--wine); border: 1px solid #0003; }
+.shop-wine .suggestion-name { display: grid; }
+.stock { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.notice-bar { position: fixed; z-index: 6; left: 1rem; right: 1rem; bottom: calc(var(--nav) + var(--safe-bottom) + 0.75rem); max-width: 30rem; margin: 0 auto; padding: 0.6rem 0.6rem 0.6rem 0.9rem; display: flex; align-items: center; gap: 0.75rem; background: var(--sulphur); border-radius: 10px; box-shadow: 0 4px 20px #0006; }
+.notice-bar p { flex: 1; line-height: 1.3; }
+.notice-bar button { flex: none; min-height: 40px; }
 .suggestion-place { font-size: 0.875rem; color: var(--ink-soft); }
 .pair-check { display: grid; gap: 0.7rem; padding: 0.9rem 0; border-top: 1px solid var(--stone); }
 .twins { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }

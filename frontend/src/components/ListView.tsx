@@ -7,13 +7,14 @@ import type { Bottle, Cellar, Wine } from "../types";
 import type { Filters } from "../lib/facets";
 import { ExploreView } from "./ExploreView";
 import { MapView } from "./MapView";
+import { ShopView } from "./ShopView";
 import { StatsView } from "./StatsView";
 import { VerifyView } from "./VerifyView";
 import { Choices, LifeLine, StatusTag, wineSubtitle, wineTitle } from "./ui";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export type Shown = "inside" | "drunk" | "empty" | "stats" | "map" | "verify";
+export type Shown = "inside" | "drunk" | "empty" | "stats" | "map" | "shop" | "verify";
 
 export function ListView({
   cellar, hasAi, canValue, shown, onShown, focus, onFocus, onOpen, onChanged, onLang,
@@ -41,6 +42,7 @@ export function ListView({
     page.current?.scrollTo(0, 0);
   }, [shown]);
   const pairs = useMemo(() => lookAlikes(cellar.wines), [cellar.wines]);
+  const toBuy = cellar.wines.filter((w) => w.to_buy).length;
   const drunk = shown === "drunk";
   const listed = drunk ? drunkOnce(cellar.bottles) : cellar.bottles.filter((b) => !b.opened_at && shown === (b.empty ? "empty" : "inside"));
 
@@ -64,6 +66,7 @@ export function ListView({
         label={t.bottles}
         options={[
           { value: "inside", label: t.inCellar }, { value: "map", label: t.map }, { value: "stats", label: t.numbers },
+          { value: "shop", label: toBuy ? `${t.shop} (${toBuy})` : t.shop },
           { value: "verify", label: pairs.length ? `${t.verify} (${pairs.length})` : t.verify },
           { value: "drunk", label: t.drunk }, { value: "empty", label: t.empties },
         ]}
@@ -89,6 +92,8 @@ export function ListView({
         </>
       ) : shown === "map" ? (
         <MapView cellar={cellar} focus={focus} onFocus={onFocus} filters={filters} onFilters={setFilters} onOpen={onOpen} />
+      ) : shown === "shop" ? (
+        <ShopView cellar={cellar} onOpen={onOpen} onChanged={onChanged} />
       ) : shown === "verify" ? (
         <VerifyView cellar={cellar} pairs={pairs} hasAi={hasAi} onChanged={onChanged} />
       ) : (

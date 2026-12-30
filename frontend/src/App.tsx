@@ -12,6 +12,7 @@ import { Message, Sheet } from "./components/ui";
 import { errorText, type Lang, useI18n } from "./i18n";
 import { bestPicks, pageOf, picksAt, splitPast } from "./lib/guide";
 import { isUnknown, nextUnknown, similarNeighbours } from "./lib/groups";
+import { stockOf } from "./lib/stock";
 import { useRecommendation } from "./lib/recommendation";
 import type { Cellar, Rack, RecommendIn, Session, Slot } from "./types";
 
@@ -22,6 +23,7 @@ type Panel = { kind: "add"; slots: Slot[] } | { kind: "rack"; rack: Rack | null 
 const REFRESH_MS = 15_000;
 /** Without a connection, look for it more often. */
 const RETRY_MS = 5_000;
+const NOTICE_MS = 9_000;
 
 const NOTHING_ASKED: RecommendIn = { dish: "", colours: [], max_price: null, occasion: "everyday" };
 
@@ -57,6 +59,13 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   /** Wines being looked up on the web right now. */
   const [filling, setFilling] = useState<number[]>([]);
   const latest = useRef("");
+
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const busy = useRef(false);
   const refresh = useCallback(async () => {
@@ -218,6 +227,10 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(new Set()), () => setOffline(true))}
           onHighlightSoon={() => light("soon")}
           onShowPast={() => light("past")}
+          onShowLow={() => {
+            setListed({ shown: "shop", wine: null });
+            go("bottles");
+          }}
           onClearHighlight={leaveGuide}
           dish={query.dish}
           onDish={(dish) => {
@@ -301,6 +314,17 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
         />
       )}
 
+      {notice && (
+        <div className="notice-bar" role="status">
+          <p>{notice}</p>
+          <button onClick={() => {
+            setNotice("");
+            setListed({ shown: "shop", wine: null });
+            go("bottles");
+          }}>{t.seeList}</button>
+        </div>
+      )}
+
       <nav aria-label="CellarLens">
         {TABS.slice(0, 2).map((name) => <TabButton key={name} name={name} current={tab} go={go} />)}
         <button className="add" aria-label={t.add} onClick={() => setPanel({ kind: "add", slots: [] })}>+</button>
@@ -318,6 +342,11 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onHeight={setInset}
           canValue={session.can_value}
           hasAi={session.ai}
+          onDrunk={() => {
+            const { left } = stockOf(cellar).get(wine.id)!;
+            // The cellar on screen is the one from before the bottle went.
+            setNotice(t.drunkNotice([wine.producer || wine.name, wine.vintage].filter(Boolean).join(" "), Math.max(0, left - 1)));
+          }}
           filling={filling.includes(wine.id)}
           left={cellar.bottles.filter(isUnknown).length}
           onNext={next ? () => setSelection(slotOf(next.id)) : undefined}

@@ -62,6 +62,8 @@ export interface Wine extends Omit<WineIn, "window" | "ai_ageing">, Years {
   value_sources: { url: string; title: string }[];
   /** Today's value if known, else the price paid. */
   worth: number | null;
+  /** On the shopping list. */
+  to_buy?: boolean;
   photo_ids: number[];
   /** The label cut out of its photo. */
   /** Every town of that name. */

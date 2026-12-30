@@ -6,6 +6,7 @@ import { LabelCrop } from "./LabelCrop";
 import { PhotoButton } from "./PhotoButton";
 import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
 import { Choices, Field, LifeLine, Message, NumberField, Sheet, StatusTag, wineSubtitle, wineTitle } from "./ui";
+import { stockOf } from "../lib/stock";
 import { TastingNote } from "./TastingNote";
 import { Around } from "./Around";
 import { WineForm } from "./WineForm";
@@ -13,7 +14,7 @@ import { WineForm } from "./WineForm";
 type Mode = "view" | "crop" | "open" | "move" | "edit" | "more";
 
 export function BottleSheet({
-  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, hasAi, filling, left, onNext, onLocate, onMap, onDish, onOther,
+  cellar, bottle, wine, onClose, onChanged, onHeight, canValue, hasAi, filling, left, onNext, onLocate, onMap, onDish, onOther, onDrunk,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -23,6 +24,8 @@ export function BottleSheet({
   onHeight?: (pixels: number) => void;
   canValue: boolean;
   hasAi: boolean;
+  /** A full bottle was just taken out. */
+  onDrunk: () => void;
   /** Its price and grapes are being looked up. */
   filling?: boolean;
   /** Right after identifying: how many are left, and where to go next. */
@@ -40,6 +43,8 @@ export function BottleSheet({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const rack = cellar.racks.find((r) => r.id === bottle.rack_id);
+
+  const stock = stockOf(cellar).get(wine.id)!;
 
   async function run(action: () => Promise<unknown>, then?: () => void) {
     setBusy(true);
@@ -85,6 +90,10 @@ export function BottleSheet({
             </small>
           </p>
         )}
+        <p className="stock">
+          <span>{stock.left ? t.leftCount(stock.left) : t.noneLeft}{stock.level && stock.level !== "single" && <strong>, {t.nearlyOut}</strong>}</span>
+          <button className="quiet" disabled={busy} onClick={() => run(() => api.setShopping(wine.id, !wine.to_buy))}>{wine.to_buy ? t.offList : t.addToListLong}</button>
+        </p>
         {filling && <p className="hint" role="status">{t.filling}</p>}
         <LifeLine years={wine} status={wine.status} year={cellar.year} />
         <p>
@@ -138,7 +147,10 @@ export function BottleSheet({
         onSave={(quad) => run(() => api.cutLabel(wine.label?.photo_id ?? wine.photo_ids.at(-1)!, quad))}
       />
     ),
-    open: () => <OpenForm busy={busy} kept={rack !== undefined} onSave={(rating, note, keep) => run(() => api.openBottle(bottle.id, rating, note, keep), onClose)} />,
+    open: () => <OpenForm busy={busy} kept={rack !== undefined} onSave={(rating, note, keep) => run(() => api.openBottle(bottle.id, rating, note, keep), () => {
+      onClose();
+      onDrunk();
+    })} />,
     move: () => (
       <>
         <SlotPicker
