@@ -3,8 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..models import Wine, now
-from ..schemas import OtherWine, TownsIn, WineIn, WineOut
+from ..models import Shopping, Wine, now
+from ..schemas import OtherWine, ShoppingIn, TownsIn, WineIn, WineOut
 from ..sommelier.text import normalise
 from ..sommelier.window import DEFAULT_STYLE, Style, Window, estimate, find_for_wine
 from ..views import wine_out
@@ -96,6 +96,20 @@ def update_wine(wine_id: int, body: WineIn, session: Session = Depends(get_sessi
     wine = get_wine(session, wine_id)
     _apply(wine, body)
     session.commit()
+    return wine_out(wine)
+
+
+def settle(session: Session, wine_id: int, wanted: bool) -> None:
+    session.merge(Shopping(wine_id=wine_id, wanted=wanted, said_at=now()))
+
+
+@router.put("/{wine_id}/shopping", response_model=WineOut)
+def set_shopping(wine_id: int, body: ShoppingIn, session: Session = Depends(get_session)):
+    """Put a wine on the shopping list, or take it off until the next bottle is drunk."""
+    wine = get_wine(session, wine_id)
+    settle(session, wine_id, body.wanted)
+    session.commit()
+    session.refresh(wine)
     return wine_out(wine)
 
 

@@ -135,6 +135,8 @@ class WineOut(FromORM):
     value_at: datetime | None
     value_sources: list[dict[str, str]]
     worth: float | None
+    # On the shopping list.
+    to_buy: bool
     photo_ids: list[int]
     label: LabelPicture | None
     not_same: list[int]
@@ -311,6 +313,10 @@ class FindOut(BaseModel):
 class DiscoveryOut(BaseModel):
     found_at: datetime
     finds: list[FindOut]
+
+
+class ShoppingIn(BaseModel):
+    wanted: bool
 
 
 class DishOut(BaseModel):

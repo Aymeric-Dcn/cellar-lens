@@ -17,7 +17,11 @@ router = APIRouter(tags=["cellar"])
 @router.get("/cellar", response_model=CellarOut)
 def read_cellar(request: Request, session: Session = Depends(get_session)):
     """The whole cellar. Phones poll this; the ETag makes an unchanged cellar free."""
-    wines = session.scalars(select(Wine).options(selectinload(Wine.photos)).order_by(Wine.id))
+    wines = session.scalars(
+        select(Wine)
+        .options(selectinload(Wine.photos), selectinload(Wine.bottles), selectinload(Wine.shopping))
+        .order_by(Wine.id)
+    )
     bottles = session.scalars(
         select(Bottle).options(selectinload(Bottle.photos)).order_by(Bottle.id)
     )

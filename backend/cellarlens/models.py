@@ -84,6 +84,15 @@ class Wine(Base):
     photos: Mapped[list["Photo"]] = relationship(
         back_populates="wine", cascade="all, delete-orphan"
     )
+    shopping: Mapped["Shopping | None"] = relationship(cascade="all, delete-orphan")
+
+    @property
+    def to_buy(self) -> bool:
+        """Asked for, or drunk since the last time someone settled it. Old empties do not count."""
+        if self.shopping and self.shopping.wanted:
+            return True
+        since = self.shopping.said_at if self.shopping else datetime.min
+        return any(b.opened_at and not b.empty and b.opened_at > since for b in self.bottles)
 
     @property
     def worth(self) -> float | None:
@@ -211,3 +220,15 @@ class TastingNote(Base):
     # What was described. The note is out of date once the wine says something else.
     subject: Mapped[str] = mapped_column(Text)
     note: Mapped[dict] = mapped_column(JSON)
+
+
+class Shopping(Base):
+    """What someone said about buying a wine again. Otherwise, drinking it is asking."""
+
+    __tablename__ = "shopping"
+
+    wine_id: Mapped[int] = mapped_column(
+        ForeignKey("wines.id", ondelete="CASCADE"), primary_key=True
+    )
+    wanted: Mapped[bool]
+    said_at: Mapped[datetime] = mapped_column(default=now)

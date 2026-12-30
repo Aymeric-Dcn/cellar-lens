@@ -7,7 +7,7 @@ from ..db import get_session
 from ..models import Bottle, Rack, now
 from ..schemas import BottleOut, BottlesIn, EmptyIn, MoveIn, OpenIn, Slot, UnidentifiedIn
 from ..views import bottle_out
-from .wines import get_wine
+from .wines import get_wine, settle
 
 router = APIRouter(prefix="/bottles", tags=["bottles"])
 
@@ -55,7 +55,7 @@ def _commit(session: Session) -> None:
 @router.post("", status_code=201, response_model=list[BottleOut])
 def add_bottles(body: BottlesIn, session: Session = Depends(get_session)):
     """Add bottles. An unidentified bottle already in a slot becomes this wine."""
-    get_wine(session, body.wine_id)
+    wine = get_wine(session, body.wine_id)
     if not body.slots and not body.unplaced:
         raise HTTPException(422, "Add at least one bottle")
     for slot in body.slots:
@@ -69,6 +69,10 @@ def add_bottles(body: BottlesIn, session: Session = Depends(get_session)):
         else:
             bottles.append(Bottle(wine_id=body.wine_id, **slot.model_dump()))
     bottles += [Bottle(wine_id=body.wine_id) for _ in range(body.unplaced)]
+    if wine.shopping or any(b.opened_at for b in wine.bottles):
+        # New bottles of a wine we had: it has been bought again.
+        if any(b.id is None for b in bottles):
+            settle(session, body.wine_id, wanted=False)
     session.add_all(bottles)
     _commit(session)
     return [bottle_out(b) for b in bottles]
