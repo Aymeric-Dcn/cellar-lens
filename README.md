@@ -48,6 +48,8 @@ self-hosted on an old laptop.
   wine, and how to serve it.
 - **What to eat, what to buy next.** Dishes for each bottle, and new wines in the same spirit, each
   with the web page it was found on.
+- **Never run out unnoticed.** A warning when a wine is down to its last bottles, and a shopping
+  list that fills itself with what was drunk.
 - **What it is worth.** Today's shop price, with its sources.
 
 It works in English and French, on several phones at once, and stays readable offline.
