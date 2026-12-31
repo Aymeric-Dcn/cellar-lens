@@ -33,6 +33,11 @@ describe("similarNeighbours", () => {
   const bottles = draw(["RR.K", ".RKK", "x..R"]);
   const at = (id: number) => bottles.find((b) => b.id === id)!;
 
+  it("does not group bottles seen from behind, which all look alike", () => {
+    const behind = draw(["RR"]).map((b) => ({ ...b, flipped: true, look: { glass: "#101010" } }));
+    expect(similarNeighbours(behind, behind[0])).toHaveLength(1);
+  });
+
   it("follows touching bottles of the same colour, diagonals included", () => {
     expect(ids(similarNeighbours(bottles, at(0)))).toEqual([0, 1, 11]);
     expect(ids(similarNeighbours(bottles, at(3)))).toEqual([3, 12, 13]);

@@ -18,7 +18,8 @@ export function toRead(bottles: Bottle[]): { id: string; bottles: Bottle[] }[] {
  * does, and so on. Diagonals count. The bottle itself comes first.
  */
 export function similarNeighbours(bottles: Bottle[], start: Bottle): Bottle[] {
-  if (start.rack_id === null) return [start];
+  // From behind, all bottles are alike: that says nothing about the wine.
+  if (start.rack_id === null || (start.flipped && !start.look.capsule)) return [start];
   const places = new Map(
     bottles
       .filter((b) => isUnknown(b) && b.rack_id === start.rack_id && look(b) === look(start))
