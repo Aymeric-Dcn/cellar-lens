@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .ai.base import Tasting
 from .sommelier.recommend import Occasion
 from .sommelier.window import Colour, Status, Style
 
@@ -202,6 +203,8 @@ class BottleOut(FromORM):
     look: Look
     flipped: bool
     empty: bool
+    # Its label is photographed and waits to be read.
+    reading_id: str | None
     photo_ids: list[int]
 
 
@@ -276,6 +279,60 @@ class ValueIn(BaseModel):
         if any(not s.get("url", "").startswith("https://") for s in self.sources):
             raise ValueError("Sources are https links")
         return self
+
+
+class Known(BaseModel):
+    """A wine already in the cellar. The name tells a stale number from a right one."""
+
+    id: int
+    name: str
+
+
+class Extras(BaseModel):
+    """What a wine may still lack. Only blanks are filled."""
+
+    quad: Quad | None = None
+    value: ValueIn | None = None
+    tasting: dict[Literal["fr", "en"], Tasting] = Field(default_factory=dict)
+
+
+class ReadingReply(Extras):
+    """What one label says: a wine already there, or a new one."""
+
+    id: str
+    known: Known | None = None
+    wine: WineIn | None = None
+
+    @model_validator(mode="after")
+    def one_answer(self):
+        if (self.known is None) == (self.wine is None):
+            raise ValueError("Give either known or wine")
+        return self
+
+
+class WineReply(Extras):
+    known: Known
+    region: str = Field("", max_length=120)
+    country: str = Field("", max_length=80)
+    town: str = Field("", max_length=80)
+    grapes: list[str] = Field(default_factory=list, max_length=20)
+
+
+class ReplyIn(BaseModel):
+    """The file that comes back from whoever read the export."""
+
+    format: Literal["cellarlens-reply"]
+    readings: list[ReadingReply] = Field(default_factory=list, max_length=2000)
+    wines: list[WineReply] = Field(default_factory=list, max_length=5000)
+
+
+class ReplyOut(BaseModel):
+    bottles: int
+    # Wines that were not in the cellar.
+    added: int
+    completed: int
+    # Answers about something that is not there any more.
+    skipped: int
 
 
 class CompletionOut(BaseModel):

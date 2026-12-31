@@ -64,7 +64,7 @@ def add_bottles(body: BottlesIn, session: Session = Depends(get_session)):
     for slot in body.slots:
         here = _in_slot(session, slot)
         if here and here.wine_id is None and here not in bottles:
-            here.wine_id = body.wine_id
+            here.wine_id, here.reading_id = body.wine_id, None
             bottles.append(here)
         else:
             bottles.append(Bottle(wine_id=body.wine_id, **slot.model_dump()))
@@ -142,7 +142,8 @@ def open_bottle(bottle_id: int, body: OpenIn, session: Session = Depends(get_ses
     if body.keep and first_time and not bottle.empty:
         # The opened one is history. Its slot must be free before the souvenir takes it.
         session.flush()
-        place = {key: getattr(bottle, key) for key in ("rack_id", "row", "col", "flipped", "look")}
+        kept = ("rack_id", "row", "col", "flipped", "look", "reading_id")
+        place = {key: getattr(bottle, key) for key in kept}
         session.add(Bottle(wine_id=bottle.wine_id, empty=True, **place))
     session.commit()
     return bottle_out(bottle)
