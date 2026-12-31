@@ -13,6 +13,7 @@ import { errorText, type Lang, useI18n } from "./i18n";
 import { bestPicks, pageOf, picksAt, splitPast } from "./lib/guide";
 import { isUnknown, nextUnknown, similarNeighbours } from "./lib/groups";
 import { stockOf } from "./lib/stock";
+import { useUpdate } from "./lib/update";
 import { useRecommendation } from "./lib/recommendation";
 import type { Cellar, Rack, RecommendIn, Session, Slot } from "./types";
 
@@ -66,6 +67,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     const timer = setTimeout(() => setNotice(""), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  useUpdate(tab === "cellar" && !panel && !selection && !picked && !lit && !printing);
 
   const busy = useRef(false);
   const refresh = useCallback(async () => {
