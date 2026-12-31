@@ -9,6 +9,7 @@ import type {
   Rack,
   RackIn,
   Recommendation,
+  Reply,
   RecommendIn,
   Session,
   Slot,
@@ -117,6 +118,22 @@ export const api = {
     if (quad) form.append("quad", JSON.stringify(quad));
     return call<{ id: number }>("POST", "/photos", form);
   },
+  /** Photos of a label to read later, and the bottles that carry it. */
+  addReading: (photos: Blob[], slots: Slot[], unplaced: number) => {
+    const form = new FormData();
+    for (const photo of photos) form.append("files", photo, "label.jpg");
+    form.append("slots", JSON.stringify(slots));
+    form.append("unplaced", String(unplaced));
+    return call<Bottle[]>("POST", "/readings", form);
+  },
+  deleteReading: (id: string) => call<void>("DELETE", `/readings/${id}`),
+  readingUrl: (id: string, photo = 0) => `/api/readings/${id}/${photo}`,
+  exportReadings: async (lang: string) => {
+    const response = await request("GET", `/readings/export?lang=${lang}`);
+    const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "cellarlens.zip";
+    return new File([await response.blob()], name, { type: "application/zip" });
+  },
+  importReply: (reply: unknown) => call<Reply>("POST", "/readings/import", reply),
   /** Without corners, the AI looks for the label. */
   cutLabel: (id: number, quad: Quad | null) => call<Wine>("PUT", `/photos/${id}/label`, { quad }),
   labelUrl: ({ photo_id, version }: NonNullable<Wine["label"]>) => `/api/photos/${photo_id}/label?v=${version}`,

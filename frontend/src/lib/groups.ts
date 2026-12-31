@@ -4,7 +4,14 @@ import type { Bottle, Cellar } from "../types";
 const look = (b: Bottle) => [b.look.capsule, b.look.glass, b.flipped].join();
 
 /** Still to identify. Empty bottles can have a label, but nobody has to give them one. */
-export const isUnknown = (b: Bottle) => b.wine_id === null && !b.opened_at && !b.empty;
+export const isUnknown = (b: Bottle) => b.wine_id === null && !b.opened_at && !b.empty && !b.reading_id;
+
+/** Labels photographed and not read yet, oldest first, with their bottles. */
+export function toRead(bottles: Bottle[]): { id: string; bottles: Bottle[] }[] {
+  const found = new Map<string, Bottle[]>();
+  for (const b of bottles) if (b.reading_id) found.set(b.reading_id, [...(found.get(b.reading_id) ?? []), b]);
+  return [...found].map(([id, all]) => ({ id, bottles: all }));
+}
 
 /**
  * Unidentified bottles that look like this one and touch it, or touch one that

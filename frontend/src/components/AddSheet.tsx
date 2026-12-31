@@ -10,6 +10,23 @@ import { sameSlot, SlotPicker, toggleSlot } from "./SlotPicker";
 import { Field, Message, NumberField, Sheet, wineSubtitle, wineTitle } from "./ui";
 import { emptyWine, WineForm } from "./WineForm";
 
+const LATER = "read-later";
+/** Someone who has labels read later does not want each photo sent to the AI first. */
+const readsLater = () => {
+  try {
+    return localStorage.getItem(LATER) === "1";
+  } catch {
+    return false;
+  }
+};
+const setReadsLater = (on: boolean) => {
+  try {
+    localStorage.setItem(LATER, on ? "1" : "");
+  } catch {
+    // Private browsing: asked again next time.
+  }
+};
+
 /** Photo of the label, check the details, tap the slots. */
 export function AddSheet({
   cellar, hasAi, initialSlots, onClose, onAdded,
@@ -40,8 +57,12 @@ export function AddSheet({
     const all = [...photos, photo].slice(-3);
     setPhotos(all);
     setError("");
-    if (!hasAi) return;
+    if (hasAi && !readsLater()) await read(all);
+  }
+
+  async function read(all: Blob[]) {
     setBusy(true);
+    setError("");
     try {
       setDraft(await api.readLabel(all));
     } catch (e) {
@@ -71,6 +92,20 @@ export function AddSheet({
       await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null }, known ? undefined : id);
     } catch (e) {
       if (created !== null) await api.deleteWine(created).catch(() => undefined);
+      setError(errorText(t, e));
+      setBusy(false);
+    }
+  }
+
+  /** Nothing to fill in: the photos wait for Claude. */
+  async function saveForLater() {
+    setBusy(true);
+    setError("");
+    try {
+      const bottles = await api.addReading(photos, slots, loose);
+      if (hasAi) setReadsLater(true);
+      await onAdded({ bottleId: bottles[0].id, slot: slots[0] ?? null });
+    } catch (e) {
       setError(errorText(t, e));
       setBusy(false);
     }
@@ -113,7 +148,8 @@ export function AddSheet({
   const count = slots.length + loose;
   const spot = cellar.racks.find((r) => r.id === initialSlots[0]?.rack_id);
   const twin = draft && cellar.wines.find((w) => !notSame.includes(w.id) && mayBeSame(w, draft.wine));
-  const showForm = existing === null && (byHand || draft || (photos.length > 0 && !hasAi));
+  const showForm = existing === null && (byHand || draft);
+  const undecided = photos.length > 0 && !showForm && !busy && existing === null;
   return (
     <Sheet title={draft ? t.check : t.add} onClose={onClose} tall>
       {initialSlots.length === 1 && spot && (
@@ -149,6 +185,19 @@ export function AddSheet({
       )}
       {!photos.length && !showForm && existing === null && <p className="hint">{hasAi ? t.scanHint : t.noAi}</p>}
       {busy && !showForm && <p className="hint" role="status">{t.reading}</p>}
+      {undecided && (
+        <>
+          {!initialSlots.length && picker}
+          <button className="primary" disabled={count === 0} onClick={saveForLater}>{t.readLater(count)}</button>
+          <p className="hint">{t.readLaterHint}</p>
+          {hasAi && (
+            <button onClick={() => {
+              setReadsLater(false);
+              read(photos);
+            }}>{t.readNow}</button>
+          )}
+        </>
+      )}
       {!showForm && !busy && existing === null && <button onClick={() => setByHand(true)}>{t.fillByHand}</button>}
       {twin && existing === null && !busy && (
         <div className="message">

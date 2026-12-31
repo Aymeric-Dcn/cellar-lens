@@ -95,6 +95,8 @@ export interface Bottle {
   flipped: boolean;
   /** Kept as a souvenir: shown, never counted. */
   empty: boolean;
+  /** Its label is photographed, and waits for someone to read it. */
+  reading_id?: string | null;
   photo_ids: number[];
 }
 
@@ -183,6 +185,14 @@ export interface Recommendation {
   held_back: Suggestion[];
   over_budget: number;
   too_young: number;
+}
+
+/** What the file that came back changed. */
+export interface Reply {
+  bottles: number;
+  added: number;
+  completed: number;
+  skipped: number;
 }
 
 export interface Completion {

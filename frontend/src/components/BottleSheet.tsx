@@ -291,7 +291,7 @@ function MoreBottles({ cellar, busy, onSave }: { cellar: Cellar; busy: boolean; 
 
 /** A bottle seen in the rack whose label nobody has read yet. */
 export function UnknownBottleSheet({
-  cellar, bottle, group, whole, onWhole, onPick, onClose, onChanged, onIdentify, onHeight,
+  cellar, bottle, group, whole, onWhole, onPick, onClose, onChanged, onIdentify, onHeight, left, onNext,
 }: {
   cellar: Cellar;
   bottle: Bottle;
@@ -304,6 +304,9 @@ export function UnknownBottleSheet({
   onClose: () => void;
   onChanged: () => Promise<void>;
   onIdentify: () => void;
+  /** Right after a photo: how many are left, and where to go next. */
+  left: number;
+  onNext?: () => void;
   onHeight?: (pixels: number) => void;
 }) {
   const { t } = useI18n();
@@ -314,7 +317,7 @@ export function UnknownBottleSheet({
   const run = (action: () => Promise<unknown>) =>
     action().then(onChanged).then(onClose, (e) => setError(errorText(t, e)));
   return (
-    <Sheet title={bottle.empty ? t.emptyBottle : t.unknownBottle} onClose={onClose} onHeight={onHeight}>
+    <Sheet title={bottle.empty ? t.emptyBottle : bottle.reading_id ? t.photoTaken : t.unknownBottle} onClose={onClose} onHeight={onHeight}>
       <p className="where">{rack ? t.slotName(rack.name, bottle.row! + 1, bottle.col! + 1) : t.unplaced}</p>
       {moving ? (
         <SlotPicker
@@ -333,10 +336,21 @@ export function UnknownBottleSheet({
               onChange={onWhole}
             />
           )}
-          <p className="hint">{bottle.empty ? t.emptyHint2 : group.length > 1 ? t.groupHint : t.unknownHint}</p>
-          <button className="primary" onClick={onIdentify}>{bottle.empty ? t.addLabel : t.identifyCount(marked.length)}</button>
+          {bottle.reading_id ? (
+            <>
+              <div className="shots"><img src={api.readingUrl(bottle.reading_id)} alt={t.labelPhoto} /></div>
+              <p className="hint">{t.photoTakenHint}</p>
+              {onNext && <button className="primary" onClick={onNext}>{t.nextToIdentify(left)}</button>}
+              <button onClick={onIdentify}>{t.retake}</button>
+            </>
+          ) : (
+            <>
+              <p className="hint">{bottle.empty ? t.emptyHint2 : group.length > 1 ? t.groupHint : t.unknownHint}</p>
+              <button className="primary" onClick={onIdentify}>{bottle.empty ? t.addLabel : t.identifyCount(marked.length)}</button>
+            </>
+          )}
           <div className="actions">
-            {!bottle.empty && rack && <button onClick={onPick}>{group.length > 1 ? t.pickEdit : t.pick}</button>}
+            {!bottle.empty && !bottle.reading_id && rack && <button onClick={onPick}>{group.length > 1 ? t.pickEdit : t.pick}</button>}
             <button onClick={() => setMoving(true)}>{t.move}</button>
             <button onClick={() => run(() => api.markEmpty(marked.map((b) => b.id), !bottle.empty))}>
               {bottle.empty ? t.markFull : t.markEmpty(marked.length)}

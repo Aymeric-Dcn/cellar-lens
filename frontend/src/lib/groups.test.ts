@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Bottle, Cellar } from "../types";
 import { rack } from "./fixtures";
-import { nextUnknown, similarNeighbours, inPolygon } from "./groups";
+import { inPolygon, isUnknown, nextUnknown, similarNeighbours, toRead } from "./groups";
 
 /** One letter per capsule colour, "x" for a bottle already identified. */
 function draw(lines: string[], rack_id = 1, firstId = 0): Bottle[] {
@@ -18,6 +18,16 @@ function draw(lines: string[], rack_id = 1, firstId = 0): Bottle[] {
   );
 }
 const ids = (bottles: Bottle[]) => bottles.map((b) => b.id).sort((a, b) => a - b);
+
+describe("toRead", () => {
+  it("gathers the bottles of each photo, which are no longer to identify", () => {
+    const [a, b, c, d] = draw(["RRRR"]);
+    const all = [{ ...a, reading_id: "one" }, { ...b, reading_id: "two" }, { ...c, reading_id: "one" }, d];
+    expect(toRead(all).map((r) => [r.id, ids(r.bottles)])).toEqual([["one", [0, 2]], ["two", [1]]]);
+    expect(ids(all.filter(isUnknown))).toEqual([3]);
+    expect(ids(similarNeighbours(all, d))).toEqual([3]);
+  });
+});
 
 describe("similarNeighbours", () => {
   const bottles = draw(["RR.K", ".RKK", "x..R"]);
