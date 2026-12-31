@@ -57,3 +57,18 @@ Keep that folder out of a public repository: it shows what you own and where.
 
 When racks touch each other there is no room for markers beside them. Choose "In four empty slots"
 in the rack settings, and the markers are printed as cards that cover four free holes.
+
+## Labels read in a chat
+
+Without an API key, a Claude subscription can read the labels, since it accepts files:
+
+1. In the 3D cellar, pick the bottles of one wine, photograph the label and save the photo. Go on
+   with the next wine: there is nothing to fill in.
+2. In Bottles, open the Claude page, prepare the file and send it to a chat. It is a zip with the
+   photos, the slot of each bottle, the wines you already have, and
+   [the instructions](../backend/cellarlens/handoff.md) for whoever reads it.
+3. Import the `cellarlens-reply.json` you get back.
+
+Labels that could not be read stay in the app. Only blanks are filled in, a wrong or incomplete
+file changes nothing, and importing the same file twice does no harm. An export stops at 24 MB, so
+a large cellar goes in several rounds.

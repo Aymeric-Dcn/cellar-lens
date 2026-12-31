@@ -33,6 +33,8 @@ self-hosted on an old laptop.
 - **Photograph the label.** A vision model reads it, you check it, then tap the slot. The label is
   cut out of its photo and stuck on the bottle in 3D.
 - **Start from a full cellar.** One photo identifies a whole group of look-alike bottles.
+- **No API key? No typing either.** Photograph labels, export one file, drop it in a chat with
+  Claude, and import the answer: wines, prices and tasting notes.
 - **No duplicates.** Look-alike entries are shown side by side and merged with one tap.
 - **Keep the empties.** A souvenir stays in its place without being counted.
 
@@ -85,7 +87,7 @@ markers, and importing hundreds of bottles at once.
 | --- | --- | --- |
 | Claude | `ANTHROPIC_API_KEY` | Pay per use. Photos are sent to Anthropic. |
 | Ollama | `OLLAMA_URL` | Free and local. Run `ollama pull qwen3-vl:4b` first. From Docker, the URL is `http://host.docker.internal:11434`. |
-| None | nothing | Fill in the form by hand. Everything else works. |
+| None | nothing | Fill in the form by hand, or [hand the labels over](docs/setup.md#labels-read-in-a-chat). Everything else works. |
 
 Prices and new wines need Claude, since they search the web: a few cents each. Tasting notes are
 written once per wine and kept. Everything the AI says is an estimate, not an appraisal.
