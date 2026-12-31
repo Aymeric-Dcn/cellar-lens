@@ -137,10 +137,27 @@ class Bottle(Base):
     # Kept as a souvenir: shown in the cellar, never counted or suggested.
     empty: Mapped[bool] = mapped_column(default=False)
 
+    # Its label is photographed, and waits for someone to read it.
+    reading_id: Mapped[str | None] = mapped_column(ForeignKey("readings.id", ondelete="SET NULL"))
+
     wine: Mapped[Wine | None] = relationship(back_populates="bottles")
+    reading: Mapped["Reading | None"] = relationship(back_populates="bottles")
     photos: Mapped[list["Photo"]] = relationship(
         back_populates="bottle", cascade="all, delete-orphan"
     )
+
+
+class Reading(Base):
+    """Photos of a label nobody has read yet, and the bottles that carry it."""
+
+    __tablename__ = "readings"
+
+    # Random, so that a reply that comes late never lands on another label.
+    id: Mapped[str] = mapped_column(String(12), primary_key=True)
+    files: Mapped[list[str]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+    bottles: Mapped[list[Bottle]] = relationship(back_populates="reading", order_by=Bottle.id)
 
 
 class Photo(Base):

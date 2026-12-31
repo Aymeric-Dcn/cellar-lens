@@ -137,7 +137,16 @@ def test_upgrades_a_database_from_the_first_version(make_client, tmp_path):
         ALTER TABLE racks DROP COLUMN place;
         ALTER TABLE photos DROP COLUMN quad;
         ALTER TABLE photos DROP COLUMN label_file;
-        ALTER TABLE bottles DROP COLUMN empty;
+        CREATE TABLE before (id INTEGER PRIMARY KEY, wine_id INTEGER REFERENCES wines (id),
+          rack_id INTEGER, "row" INTEGER, col INTEGER, added_at DATETIME NOT NULL,
+          opened_at DATETIME, rating INTEGER, tasting_note TEXT NOT NULL,
+          look JSON NOT NULL, flipped BOOLEAN NOT NULL);
+        INSERT INTO before SELECT id, wine_id, rack_id, "row", col, added_at, opened_at, rating,
+          tasting_note, look, flipped FROM bottles;
+        DROP TABLE bottles;
+        ALTER TABLE before RENAME TO bottles;
+        CREATE UNIQUE INDEX one_bottle_per_slot ON bottles (rack_id, "row", col)
+          WHERE opened_at IS NULL AND rack_id IS NOT NULL;
         ALTER TABLE wines DROP COLUMN not_same;
         ALTER TABLE wines DROP COLUMN town;
         ALTER TABLE wines DROP COLUMN value_low;

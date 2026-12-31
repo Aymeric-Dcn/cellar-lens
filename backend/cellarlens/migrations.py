@@ -5,7 +5,7 @@ from sqlalchemy.schema import CreateTable
 
 from .models import Base, Bottle
 
-VERSION = 7
+VERSION = 8
 
 
 def migrate(engine: Engine) -> None:
@@ -47,6 +47,12 @@ def migrate(engine: Engine) -> None:
         if existing and version < 7:
             # Version 7: the town of the estate.
             db.exec_driver_sql("ALTER TABLE wines ADD COLUMN town VARCHAR(80) NOT NULL DEFAULT ''")
+        if existing and 0 < version < 8:
+            # Version 8: labels photographed now and read later.
+            db.exec_driver_sql(
+                "ALTER TABLE bottles ADD COLUMN reading_id VARCHAR(12) "
+                "REFERENCES readings (id) ON DELETE SET NULL"
+            )
         Base.metadata.create_all(db)
         db.exec_driver_sql(f"PRAGMA user_version = {VERSION}")
         db.commit()
