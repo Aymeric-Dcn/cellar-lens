@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import { isUnknown, similarNeighbours } from "../lib/groups";
+import { isUnknown, similarNeighbours, toRead } from "../lib/groups";
 import type { Pick } from "../lib/guide";
 import { CellarScene, type Spot } from "../scene/CellarScene";
 import { stockOf } from "../lib/stock";
@@ -47,7 +47,7 @@ function prefersScan() {
 }
 
 export function CellarView({
-  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onShowPast, onShowLow, onClearHighlight, dish, onDish, guide, onEditRack, onAddRack,
+  cellar: everything, place, onPlace, selection, highlight, inset, facing, onFace, onSelect, picked, onPick, onIdentify, onEmpty, onHighlightSoon, onShowPast, onShowLow, onShowToRead, onClearHighlight, dish, onDish, guide, onEditRack, onAddRack,
 }: {
   cellar: Cellar;
   place: string;
@@ -66,6 +66,7 @@ export function CellarView({
   onHighlightSoon: () => void;
   onShowPast: () => void;
   onShowLow: () => void;
+  onShowToRead: () => void;
   onClearHighlight: () => void;
   dish: string;
   onDish: (dish: string) => void;
@@ -175,8 +176,9 @@ export function CellarView({
   const soonCount = inside.filter((b) => b.wine_id !== null && soon.includes(b.wine_id)).length;
   const faded = new Set(cellar.wines.filter((w) => w.status === "past").map((w) => w.id));
   const pastCount = inside.filter((b) => b.wine_id !== null && faded.has(b.wine_id)).length;
+  const readCount = useMemo(() => toRead(everything.bottles).length, [everything]);
   const lowCount = useMemo(() => [...stockOf(everything).values()].filter((s) => s.level === "last" || s.level === "low").length, [everything]);
-  const unknown = inside.filter((b) => b.wine_id === null).length;
+  const unknown = inside.filter(isUnknown).length;
   return (
     <div className="cellar">
       <div
@@ -300,6 +302,7 @@ export function CellarView({
               <div className="racks-bar">
                 {(!rack || picked) && <button className="plan-open" onClick={() => setPlan(true)}>{t.plan}</button>}
                 {!picked && unknown > 0 && <button className="pick" onClick={() => onPick(new Set())}>{t.pick}</button>}
+                {!picked && readCount > 0 && <button onClick={onShowToRead}>{t.readCount(readCount)}</button>}
                 {!picked && lowCount > 0 && <button onClick={onShowLow}>{t.lowCount(lowCount)}</button>}
                 {!picked && pastCount > 0 && <button onClick={onShowPast}>{t.pastCount(pastCount)}</button>}
               </div>

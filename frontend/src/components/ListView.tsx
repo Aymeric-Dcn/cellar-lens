@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { euros, type Lang, useI18n } from "../i18n";
-import { isUnknown } from "../lib/groups";
+import { isUnknown, toRead } from "../lib/groups";
 import { drunkOnce } from "../lib/drunk";
 import { lookAlikes } from "../lib/duplicates";
 import type { Bottle, Cellar, Wine } from "../types";
 import type { Filters } from "../lib/facets";
 import { ExploreView } from "./ExploreView";
+import { HandoffView } from "./HandoffView";
 import { MapView } from "./MapView";
 import { ShopView } from "./ShopView";
 import { StatsView } from "./StatsView";
@@ -14,7 +15,7 @@ import { Choices, LifeLine, StatusTag, wineSubtitle, wineTitle } from "./ui";
 
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export type Shown = "inside" | "drunk" | "empty" | "stats" | "map" | "shop" | "verify";
+export type Shown = "inside" | "drunk" | "empty" | "stats" | "map" | "shop" | "claude" | "verify";
 
 export function ListView({
   cellar, hasAi, canValue, shown, onShown, focus, onFocus, onOpen, onChanged, onLang,
@@ -43,6 +44,7 @@ export function ListView({
   }, [shown]);
   const pairs = useMemo(() => lookAlikes(cellar.wines), [cellar.wines]);
   const toBuy = cellar.wines.filter((w) => w.to_buy).length;
+  const waiting = toRead(cellar.bottles).length;
   const drunk = shown === "drunk";
   const listed = drunk ? drunkOnce(cellar.bottles) : cellar.bottles.filter((b) => !b.opened_at && shown === (b.empty ? "empty" : "inside"));
 
@@ -67,6 +69,7 @@ export function ListView({
         options={[
           { value: "inside", label: t.inCellar }, { value: "map", label: t.map }, { value: "stats", label: t.numbers },
           { value: "shop", label: toBuy ? `${t.shop} (${toBuy})` : t.shop },
+          { value: "claude", label: waiting ? `${t.handoff} (${waiting})` : t.handoff },
           { value: "verify", label: pairs.length ? `${t.verify} (${pairs.length})` : t.verify },
           { value: "drunk", label: t.drunk }, { value: "empty", label: t.empties },
         ]}
@@ -94,6 +97,8 @@ export function ListView({
         <MapView cellar={cellar} focus={focus} onFocus={onFocus} filters={filters} onFilters={setFilters} onOpen={onOpen} />
       ) : shown === "shop" ? (
         <ShopView cellar={cellar} onOpen={onOpen} onChanged={onChanged} />
+      ) : shown === "claude" ? (
+        <HandoffView cellar={cellar} onOpen={onOpen} onChanged={onChanged} />
       ) : shown === "verify" ? (
         <VerifyView cellar={cellar} pairs={pairs} hasAi={hasAi} onChanged={onChanged} />
       ) : (

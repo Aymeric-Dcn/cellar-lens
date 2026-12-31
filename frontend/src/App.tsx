@@ -193,7 +193,10 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
       .finally(() => setFilling((all) => all.filter((other) => other !== id)));
   };
   const dishes = lang === "fr" ? result?.dish_labels_fr : result?.dish_labels_en;
-  const chosenGroup = whole && group.length ? group : bottle ? [bottle] : [];
+  const chosenGroup =
+    whole && group.length ? group
+    : bottle?.reading_id ? cellar.bottles.filter((b) => b.reading_id === bottle.reading_id)
+    : bottle ? [bottle] : [];
   const next = touring && bottle ? nextUnknown(cellar, bottle) : null;
   const slotOf = (id: number): Selection => {
     const b = cellar.bottles.find((x) => x.id === id);
@@ -229,6 +232,10 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onShowPast={() => light("past")}
           onShowLow={() => {
             setListed({ shown: "shop", wine: null });
+            go("bottles");
+          }}
+          onShowToRead={() => {
+            setListed({ shown: "claude", wine: null });
             go("bottles");
           }}
           onClearHighlight={leaveGuide}
@@ -374,6 +381,8 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           group={group}
           whole={whole}
           onWhole={setWhole}
+          left={cellar.bottles.filter(isUnknown).length}
+          onNext={next ? () => setSelection(slotOf(next.id)) : undefined}
           onPick={() => {
             setPicked(new Set(chosenGroup.map((b) => b.id)));
             setFacing(bottle.rack_id);
