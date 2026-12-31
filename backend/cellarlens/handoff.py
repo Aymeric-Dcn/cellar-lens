@@ -147,8 +147,8 @@ def _fill(session: Session, wine: Wine, extras: Extras) -> bool:
     return changed
 
 
-def apply(session: Session, folder: Path, reply: ReplyIn, create) -> ReplyOut:
-    """All or nothing. `create` turns a WineIn into a Wine."""
+def apply(session: Session, folder: Path, reply: ReplyIn, write) -> ReplyOut:
+    """All or nothing. `write` puts a WineIn into a Wine."""
     count = ReplyOut(bottles=0, added=0, completed=0, skipped=0)
     unused: list[str] = []
     for answer in reply.readings:
@@ -165,7 +165,8 @@ def apply(session: Session, folder: Path, reply: ReplyIn, create) -> ReplyOut:
             same = (w for w in session.scalars(select(Wine)) if _key(w) == _key(answer.wine))
             wine = next(same, None)
             if wine is None:
-                wine = create(answer.wine)
+                wine = Wine()
+                write(wine, answer.wine)
                 session.add(wine)
                 session.flush()
                 count.added += 1
@@ -191,7 +192,9 @@ def apply(session: Session, folder: Path, reply: ReplyIn, create) -> ReplyOut:
         if wine is None:
             count.skipped += 1
             continue
-        changed = False
+        changed = answer.replace is not None
+        if answer.replace:
+            write(wine, answer.replace)
         for key in ("region", "country", "town", "grapes"):
             if not getattr(wine, key) and (value := getattr(answer, key)):
                 setattr(wine, key, value)

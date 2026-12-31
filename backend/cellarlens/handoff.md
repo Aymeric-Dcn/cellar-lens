@@ -99,7 +99,9 @@ and `colour`. `known` repeats the `id` and `name` found in `cellar.json`.
 - `colour`: `red`, `white`, `rose`, `sparkling`, `sweet` or `fortified`.
 - `ai_ageing`: the first and last age, in years after the vintage, at which it is good to drink.
   Used only when the app does not know the appellation.
-- What is already filled in is never replaced, so repeating it does no harm.
+- What is already filled in is never replaced, so repeating it does no harm. One exception: an entry
+  of `wines` may carry `replace`, a whole `wine` as above, to correct an entry. Use it only when the
+  owner asked for that wine to be corrected, or typed a placeholder such as "Red".
 
 Before you hand the file over, check that it is valid JSON and that each `id` exists in
 `cellar.json`. Then tell the owner, in a few lines, what you read, slot by slot, and what is left.

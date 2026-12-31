@@ -312,6 +312,8 @@ class ReadingReply(Extras):
 
 class WineReply(Extras):
     known: Known
+    # The whole entry again, for one that was wrong or only a placeholder.
+    replace: WineIn | None = None
     region: str = Field("", max_length=120)
     country: str = Field("", max_length=80)
     town: str = Field("", max_length=80)

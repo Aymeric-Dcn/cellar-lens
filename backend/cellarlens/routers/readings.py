@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 
 from .. import handoff
 from ..db import get_session
-from ..models import Bottle, Rack, Reading, Wine, now
+from ..models import Bottle, Rack, Reading, now
 from ..photos import store, to_jpeg
-from ..schemas import BottleOut, ReplyIn, ReplyOut, Slot, WineIn
+from ..schemas import BottleOut, ReplyIn, ReplyOut, Slot
 from ..views import bottle_out
 from .bottles import TAKEN, _check_exists, _commit, _in_slot
 from .photos import CACHED
@@ -91,13 +91,7 @@ def export(request: Request, lang: Literal["fr", "en"], session: Session = Depen
 @router.post("/import", response_model=ReplyOut)
 def import_reply(body: ReplyIn, request: Request, session: Session = Depends(get_session)):
     """The answer to an export. Sending it twice does no harm."""
-
-    def create(wanted: WineIn) -> Wine:
-        wine = Wine()
-        _apply(wine, wanted)
-        return wine
-
-    return handoff.apply(session, request.app.state.photo_dir, body, create)
+    return handoff.apply(session, request.app.state.photo_dir, body, _apply)
 
 
 @router.get("/{reading_id}/{number}")

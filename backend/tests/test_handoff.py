@@ -124,6 +124,18 @@ def test_blanks_are_filled_and_nothing_else(client, add, rack, exported, reply):
     assert exported()[1]["wines"][0]["missing"] == ["town", "grapes", "value"]
 
 
+def test_a_placeholder_is_replaced(client, add, rack, reply):
+    wine, _ = add("Rouge", slots=[(0, 0)], rack_id=rack["id"], appellation="", colour="white")
+    known = {"id": wine["id"], "name": "Rouge"}
+    answer = {"known": known, "replace": {**WINE, "town": "Le Castellet"}, "region": "Provence"}
+    assert reply(wines=[answer]).json()["completed"] == 1
+    (after,) = client.get("/api/cellar").json()["wines"]
+    named = (after["producer"], after["name"], after["colour"], after["vintage"])
+    assert named == ("Tempier", "La Tourtine", "red", 2019)
+    assert (after["town"], after["region"]) == ("Le Castellet", "Provence")
+    assert reply(wines=[answer]).json()["skipped"] == 1
+
+
 def test_a_label_not_cut_out_yet_goes_along(client, add, rack, exported, reply, jpeg):
     wine, _ = add("Bandol", slots=[(0, 0)], rack_id=rack["id"])
     client.post("/api/photos", files={"file": ("a.jpg", jpeg)}, data={"wine_id": wine["id"]})
