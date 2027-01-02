@@ -54,7 +54,7 @@ self-hosted on an old laptop.
   list that fills itself with what was drunk.
 - **What it is worth.** Today's shop price, with its sources.
 
-It works in English and French, on several phones at once, and stays readable offline.
+It works in English and French, on several phones at once, and keeps working without a signal.
 
 ## Quick start
 
@@ -114,6 +114,13 @@ go through the phone's camera app. Only the live camera view and offline mode ne
 Then use "Add to Home Screen". Do not expose port 8000 to the internet.
 
 ### When the cellar cannot be reached
+
+Cellars rarely have a signal, so the phone keeps the app, the 3D model and the pictures. Photographing
+a label, opening, moving or adding bottles all work there. The changes wait in the phone and are sent
+when the app is open and the server answers again; each carries a key, so none is ever made twice.
+Anything the server refuses, such as a slot filled by someone else meanwhile, stays listed until
+someone decides. Open the app once over HTTPS first, and wait for "Ready for the cellar" at the
+bottom of Bottles. Reading labels, prices and new wines typed by hand still need the network.
 
 The app shows the last known inventory and keeps trying. The usual cause is a server that fell
 asleep: on a Mac, run `caffeinate -s` while it is plugged in, or use a computer that never sleeps,
