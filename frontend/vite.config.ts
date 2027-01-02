@@ -18,8 +18,20 @@ function arucoAsModule(): Plugin {
   };
 }
 
+/** Writes the name of every file of the app in its page, so that the service worker can keep them all. */
+function listAssets(): Plugin {
+  return {
+    name: "list-assets",
+    transformIndexHtml: {
+      order: "post",
+      handler: (_html, { bundle }) =>
+        bundle ? [{ tag: "meta", attrs: { name: "assets", content: Object.keys(bundle).filter((f) => f.startsWith("assets/")).map((f) => `/${f}`).join(" ") } }] : [],
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [arucoAsModule(), react()],
+  plugins: [arucoAsModule(), react(), listAssets()],
   optimizeDeps: { exclude: ["js-aruco2"] },
   server: { proxy: { "/api": "http://localhost:8000" } },
   build: { chunkSizeWarningLimit: 900 },
