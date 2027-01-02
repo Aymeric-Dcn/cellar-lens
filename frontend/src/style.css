@@ -394,3 +394,8 @@ p.guide-wine span { white-space: normal; }
   .sheet { animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.3, 1); }
   @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 }
+.waiting { display: flex; gap: 0.7rem; padding: 0.7rem 0; }
+.waiting img { width: 56px; height: 72px; object-fit: cover; border-radius: 4px; }
+.waiting > div { flex: 1; min-width: 0; display: grid; gap: 0.15rem; }
+.waiting .refused { margin: 0.2rem 0 0; color: var(--wine); font-weight: 600; }
+.waiting .actions:empty { display: none; }

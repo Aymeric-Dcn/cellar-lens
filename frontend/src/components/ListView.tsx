@@ -6,6 +6,7 @@ import { lookAlikes } from "../lib/duplicates";
 import type { Bottle, Cellar, Wine } from "../types";
 import type { Filters } from "../lib/facets";
 import { ExploreView } from "./ExploreView";
+import type { Readiness } from "../lib/prepare";
 import { HandoffView } from "./HandoffView";
 import { MapView } from "./MapView";
 import { ShopView } from "./ShopView";
@@ -18,7 +19,7 @@ const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").t
 export type Shown = "inside" | "drunk" | "empty" | "stats" | "map" | "shop" | "claude" | "verify";
 
 export function ListView({
-  cellar, hasAi, canValue, shown, onShown, focus, onFocus, onOpen, onChanged, onLang,
+  cellar, hasAi, canValue, shown, onShown, focus, onFocus, onOpen, onChanged, onLang, ready,
 }: {
   cellar: Cellar;
   hasAi: boolean;
@@ -31,6 +32,7 @@ export function ListView({
   onOpen: (bottleId: number) => void;
   onChanged: () => Promise<void>;
   onLang: (lang: Lang) => void;
+  ready: Readiness;
 }) {
   const { t, lang } = useI18n();
   const [search, setSearch] = useState("");
@@ -144,6 +146,7 @@ export function ListView({
         value={lang}
         onChange={onLang}
       />
+      {ready !== null && <p className="hint" role="status">{ready === 0 ? t.readyOffline : ready === "partly" ? t.partlyOffline : t.preparing(ready)}</p>}
     </main>
   );
 }

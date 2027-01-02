@@ -217,7 +217,17 @@ const en = {
   print: "Print",
   corner0: "Left side, top", corner1: "Right side, top", corner2: "Right side, bottom", corner3: "Left side, bottom",
   // Errors
-  errOffline: "No connection, nothing was saved. Try again when you have signal.",
+  errOffline: "No connection. This needs the network, nothing was changed.",
+  errLocal: "This bottle is not sent yet. Try again once the connection is back.",
+  offlineShort: "No connection, but everything is kept.",
+  toSend: (n: number) => (n === 1 ? "1 change to send" : `${n} changes to send`),
+  notTaken: (n: number) => (n === 1 ? "1 change could not be made: see why" : `${n} changes could not be made: see why`),
+  waitingTitle: "Kept in this phone", waitingHint: "Sent by itself, in this order, when the app is open and the cellar can be reached.",
+  didOpen: "Bottle opened", didRestore: "Opening undone", didMove: "Bottle moved", didEmpty: "Marked as empty", didFull: "Marked as full",
+  goneMeanwhile: "This bottle or wine was removed in the meantime.", keepUnplaced: "Keep without a slot",
+  forget: "Forget it", forgetAsk: "Forget this change? It will not be sent.",
+  readyOffline: "Ready for the cellar, even without a signal.", partlyOffline: "Some photos could not be kept for offline use. They will be tried again at the next launch.",
+  preparing: (n: number) => `Getting ready to work without a signal: ${n} to go`,
   errTaken: "There is already a bottle in one of these slots.",
   errRackSmall: "Some bottles would lose their slot. Move them first.",
   errLabel: "No wine label found. Try closer, with less glare.",
@@ -430,7 +440,17 @@ const fr: Dictionary = {
   markersCheck: (mm) => `Vérifiez à la règle : les carrés noirs doivent mesurer ${mm} mm.`,
   print: "Imprimer",
   corner0: "Côté gauche, en haut", corner1: "Côté droit, en haut", corner2: "Côté droit, en bas", corner3: "Côté gauche, en bas",
-  errOffline: "Pas de connexion, rien n'a été enregistré. Réessayez avec du réseau.",
+  errOffline: "Pas de connexion. Cette action a besoin du réseau, rien n'a été changé.",
+  errLocal: "Cette bouteille n'est pas encore envoyée. Réessayez quand la connexion sera revenue.",
+  offlineShort: "Pas de connexion, mais tout est gardé.",
+  toSend: (n) => (n === 1 ? "1 changement à envoyer" : `${n} changements à envoyer`),
+  notTaken: (n) => (n === 1 ? "1 changement n'a pas pu être fait : voir pourquoi" : `${n} changements n'ont pas pu être faits : voir pourquoi`),
+  waitingTitle: "Gardé dans ce téléphone", waitingHint: "Envoyé tout seul, dans cet ordre, quand l'app est ouverte et que la cave est joignable.",
+  didOpen: "Bouteille débouchée", didRestore: "Ouverture annulée", didMove: "Bouteille déplacée", didEmpty: "Marquée vide", didFull: "Marquée pleine",
+  goneMeanwhile: "Cette bouteille ou ce vin a été retiré entre-temps.", keepUnplaced: "Garder sans emplacement",
+  forget: "Oublier", forgetAsk: "Oublier ce changement ? Il ne sera pas envoyé.",
+  readyOffline: "Prêt pour la cave, même sans réseau.", partlyOffline: "Certaines photos n'ont pas pu être gardées pour le mode hors ligne. Nouvel essai à la prochaine ouverture.",
+  preparing: (n) => `Préparation du mode hors ligne : encore ${n}`,
   errTaken: "Un de ces emplacements contient déjà une bouteille.",
   errRackSmall: "Des bouteilles perdraient leur emplacement. Déplacez-les d'abord.",
   errLabel: "Aucune étiquette trouvée. Essayez de plus près, avec moins de reflets.",
@@ -459,7 +479,8 @@ export const dictionary = (lang: Lang) => ({ lang, t: lang === "fr" ? fr : en })
 export const useI18n = () => useContext(I18n);
 
 export function errorText(t: Dictionary, error: unknown, context?: "rack" | "label"): string {
-  const status = (error as ApiError).status;
+  const { status, message } = error as ApiError;
+  if (status === 0 && message === "local") return t.errLocal;
   if (status === 0) return t.errOffline;
   if (status === 409) return context === "rack" ? t.errRackSmall : t.errTaken;
   if (status === 404) return t.errNoPrice;

@@ -7,12 +7,16 @@ import { CellarView, type Selection } from "./components/CellarView";
 import { ChooseView } from "./components/ChooseView";
 import { ListView, type Shown } from "./components/ListView";
 import { MarkerPrint } from "./components/MarkerPrint";
+import { WaitingSheet } from "./components/WaitingSheet";
 import { RackSheet } from "./components/RackSheet";
 import { Message, Sheet } from "./components/ui";
 import { errorText, type Lang, useI18n } from "./i18n";
 import { bestPicks, pageOf, picksAt, splitPast } from "./lib/guide";
 import { isUnknown, nextUnknown, similarNeighbours } from "./lib/groups";
 import { stockOf } from "./lib/stock";
+import { applied, type Waiting } from "./lib/changes";
+import { outbox } from "./lib/outbox";
+import { usePrepared } from "./lib/prepare";
 import { useUpdate } from "./lib/update";
 import { useRecommendation } from "./lib/recommendation";
 import type { Cellar, Rack, RecommendIn, Session, Slot } from "./types";
@@ -31,7 +35,13 @@ const NOTHING_ASKED: RecommendIn = { dish: "", colours: [], max_price: null, occ
 export function App({ onLang }: { onLang: (lang: Lang) => void }) {
   const { t, lang } = useI18n();
   const [session, setSession] = useState<Session | null>(null);
-  const [cellar, setCellar] = useState<Cellar | null>(null);
+  /** The cellar as the server last described it. */
+  const [known, setKnown] = useState<Cellar | null>(null);
+  /** Changes not in it yet, and among them those still in this phone. */
+  const [changes, setChanges] = useState<{ shown: Waiting[]; waiting: Waiting[] }>({ shown: [], waiting: [] });
+  useEffect(() => outbox.listen((shown, waiting) => setChanges({ shown, waiting })), []);
+  const cellar = useMemo(() => known && applied(known, changes.shown), [known, changes.shown]);
+  const [listing, setListing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [tab, setTab] = useState<Tab>("cellar");
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -68,23 +78,33 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  const ready = usePrepared(known, !offline, lang);
   useUpdate(tab === "cellar" && !panel && !selection && !picked && !lit && !printing);
 
   const busy = useRef(false);
   const refresh = useCallback(async () => {
     try {
-      const { cellar: next, stale } = await api.cellar();
+      let answer = await api.cellar();
+      if (!answer.stale && outbox.todo().length && (await api.flush())) answer = await api.cellar();
+      const { cellar: next, stale, settle } = answer;
       const text = JSON.stringify(next);
       if (text !== latest.current) {
         latest.current = text;
-        setCellar(next);
+        setKnown(next);
       }
+      settle();
       setOffline(stale);
     } catch (e) {
       if ((e as ApiError).status === 401) setSession((s) => s && { ...s, signed_in: false });
       else setOffline(true);
     }
   }, []);
+
+  /** After a change. Without a signal there is nothing to fetch, and no reason to wait for it. */
+  const changed = useCallback(async () => {
+    if (api.reachable()) await refresh();
+    else setOffline(true);
+  }, [refresh]);
 
   // Keep trying: the server may be asleep, or the phone between two networks.
   useEffect(() => {
@@ -163,7 +183,13 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     return <p className="splash" role="status">{offline ? t.noServer : t.loading}</p>;
   if (printing) return <MarkerPrint rack={printing} onClose={() => setPrinting(null)} />;
 
-  const bottle = cellar.bottles.find((b) => b.id === selection?.bottleId);
+  const bottle = cellar.bottles.find((b) => b.id === selection?.bottleId)
+    // A bottle added without a signal gets another number once it is sent.
+    ?? (selection?.bottleId && selection.bottleId < 0 && selection.slot
+      ? cellar.bottles.find((b) => !b.opened_at && b.rack_id === selection.slot!.rack_id && b.row === selection.slot!.row && b.col === selection.slot!.col)
+      : undefined);
+  const refused = changes.waiting.filter((w) => w.refused !== undefined).length;
+  const unsent = changes.waiting.length - refused;
   const wine = bottle && cellar.wines.find((w) => w.id === bottle.wine_id);
   const light = (what: "chosen" | "soon" | "past" | null) => {
     setLit(what);
@@ -212,7 +238,19 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
     <div className="app">
       {offline && (
         <p className="offline" role="status">
-          {t.offline} <button className="quiet" onClick={refresh}>{t.retry}</button>
+          {unsent ? t.offlineShort : t.offline}{" "}
+          {unsent > 0 && <button className="quiet" onClick={() => setListing(true)}>{t.toSend(unsent)}</button>}{" "}
+          <button className="quiet" onClick={refresh}>{t.retry}</button>
+        </p>
+      )}
+      {!offline && unsent > 0 && (
+        <p className="offline" role="status">
+          <button className="quiet" onClick={() => setListing(true)}>{t.toSend(unsent)}</button>
+        </p>
+      )}
+      {refused > 0 && (
+        <p className="offline" role="alert">
+          <button className="quiet" onClick={() => setListing(true)}>{t.notTaken(refused)}</button>
         </p>
       )}
       <div className="stage" hidden={tab !== "cellar"}>
@@ -230,7 +268,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           onIdentify={(ids) => {
             setPanel({ kind: "add", slots: ids.flatMap((id) => slotOf(id).slot ?? []) });
           }}
-          onEmpty={(ids) => api.markEmpty(ids, true).then(refresh).then(() => setPicked(new Set()), () => setOffline(true))}
+          onEmpty={(ids) => api.markEmpty(ids, true).then(changed).then(() => setPicked(new Set()), () => setOffline(true))}
           onHighlightSoon={() => light("soon")}
           onShowPast={() => light("past")}
           onShowLow={() => {
@@ -319,8 +357,9 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           focus={cellar.wines.find((w) => w.id === listed.wine) ?? null}
           onFocus={(w) => setListed({ ...listed, wine: w?.id ?? null })}
           onOpen={(id) => setSelection(slotOf(id))}
-          onChanged={refresh}
+          onChanged={changed}
           onLang={onLang}
+          ready={ready}
         />
       )}
 
@@ -348,7 +387,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           bottle={bottle}
           wine={wine}
           onClose={() => setSelection(null)}
-          onChanged={refresh}
+          onChanged={changed}
           onHeight={setInset}
           canValue={session.can_value}
           hasAi={session.ai}
@@ -392,7 +431,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
             setSelection(null);
           }}
           onClose={() => setSelection(null)}
-          onChanged={refresh}
+          onChanged={changed}
           onIdentify={() => {
             setTouring(true);
             setPanel({ kind: "add", slots: chosenGroup.flatMap((b) => slotOf(b.id).slot ?? []) });
@@ -413,7 +452,7 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           initialSlots={panel.slots}
           onClose={() => setPanel(null)}
           onAdded={async (next, fresh) => {
-            await refresh();
+            await changed();
             setPanel(null);
             // In register mode the view stays put, ready for the next bottles.
             if (picked) setPicked(new Set());
@@ -422,13 +461,16 @@ export function App({ onLang }: { onLang: (lang: Lang) => void }) {
           }}
         />
       )}
+      {listing && changes.waiting.length > 0 && (
+        <WaitingSheet cellar={cellar} waiting={changes.waiting} onClose={() => setListing(false)} onRetry={changed} />
+      )}
       {panel?.kind === "rack" && (
         <RackSheet
           cellar={cellar}
           rack={panel.rack}
           place={place}
           onClose={() => setPanel(null)}
-          onChanged={refresh}
+          onChanged={changed}
           onPrint={setPrinting}
         />
       )}

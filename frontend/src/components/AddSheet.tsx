@@ -57,7 +57,8 @@ export function AddSheet({
     const all = [...photos, photo].slice(-3);
     setPhotos(all);
     setError("");
-    if (hasAi && !readsLater()) await read(all);
+    // Without a signal, the photo is simply kept.
+    if (hasAi && !readsLater() && api.reachable()) await read(all);
   }
 
   async function read(all: Blob[]) {
