@@ -249,3 +249,12 @@ class Shopping(Base):
     )
     wanted: Mapped[bool]
     said_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class Once(Base):
+    """Changes already made, so that a phone unsure of its signal can safely send them again."""
+
+    __tablename__ = "once"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    done_at: Mapped[datetime] = mapped_column(default=now)

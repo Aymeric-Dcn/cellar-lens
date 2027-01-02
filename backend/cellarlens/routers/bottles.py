@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -41,6 +43,11 @@ def _in_slot(session: Session, slot: Slot) -> Bottle | None:
             Bottle.opened_at.is_(None),
         )
     )
+
+
+def _when(said: datetime | None) -> datetime:
+    """A phone with a wrong clock does not open bottles in the future."""
+    return min(said.astimezone(UTC).replace(tzinfo=None), now()) if said else now()
 
 
 def _commit(session: Session) -> None:
@@ -137,7 +144,7 @@ def open_bottle(bottle_id: int, body: OpenIn, session: Session = Depends(get_ses
     """Take a bottle out for good. Calling it again edits the tasting note."""
     bottle = _get(session, bottle_id)
     first_time = bottle.opened_at is None
-    bottle.opened_at = bottle.opened_at or now()
+    bottle.opened_at = bottle.opened_at or _when(body.at)
     bottle.rating, bottle.tasting_note = body.rating, body.tasting_note
     if body.keep and first_time and not bottle.empty:
         # The opened one is history. Its slot must be free before the souvenir takes it.

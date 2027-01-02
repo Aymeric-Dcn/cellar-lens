@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from .ai.base import Tasting
 from .sommelier.recommend import Occasion
@@ -188,6 +188,8 @@ class OpenIn(BaseModel):
     tasting_note: str = Field("", max_length=4000)
     # Keep the empty bottle where it was, as a souvenir.
     keep: bool = False
+    # When it was, for a phone that had no signal at the time.
+    at: AwareDatetime | None = None
 
 
 class BottleOut(FromORM):
